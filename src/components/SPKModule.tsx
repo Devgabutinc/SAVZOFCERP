@@ -24,6 +24,7 @@ export const SPKModule: React.FC = () => {
     spks, 
     projects, 
     vendors, 
+    bankAccounts,
     userRole, 
     currentUser,
     activeVendorId, 
@@ -48,7 +49,7 @@ export const SPKModule: React.FC = () => {
   // SPK Vendor Payment Modal State
   const [paymentModalSPK, setPaymentModalSPK] = useState<SPK | null>(null);
   const [payAmount, setPayAmount] = useState<number>(0);
-  const [payAccount, setPayAccount] = useState<'Kas' | 'Bank BRI' | 'Bank BCA' | 'E-Wallet'>('Bank BCA');
+  const [payAccount, setPayAccount] = useState<string>('Bank BCA Utama');
   const [payDate, setPayDate] = useState<string>(new Date().toISOString().split('T')[0]);
   const [payNotes, setPayNotes] = useState<string>('');
   const [payAttachmentUrl, setPayAttachmentUrl] = useState<string>('');
@@ -1157,13 +1158,14 @@ export const SPKModule: React.FC = () => {
                   <label className="block text-xs font-medium text-slate-400 mb-1">Sumber Rekening / Kas</label>
                   <select
                     value={payAccount}
-                    onChange={(e) => setPayAccount(e.target.value as any)}
+                    onChange={(e) => setPayAccount(e.target.value)}
                     className="w-full bg-slate-950 border border-slate-700 text-white rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-amber-500"
                   >
-                    <option value="Kas">Kas Tunai Konveksi</option>
-                    <option value="Bank BCA">Bank BCA</option>
-                    <option value="Bank BRI">Bank BRI</option>
-                    <option value="E-Wallet">E-Wallet (OVO/Gopay/ShopeePay)</option>
+                    {bankAccounts.map(b => (
+                      <option key={b.id} value={b.name}>
+                        {b.name} ({b.bankName})
+                      </option>
+                    ))}
                   </select>
                 </div>
 

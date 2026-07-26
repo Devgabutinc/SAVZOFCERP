@@ -18,6 +18,7 @@ import {
   BOMItem, 
   InventoryItem, 
   SPK, 
+  BankAccount, 
   FinanceTransaction, 
   KanbanStage, 
   UserRole, 
@@ -38,7 +39,8 @@ import {
   initialSPKs, 
   initialFinanceTransactions, 
   initialKanbanStages,
-  initialUsers
+  initialUsers,
+  initialBankAccounts
 } from '../initialData';
 
 interface ERPContextType {
@@ -50,6 +52,7 @@ interface ERPContextType {
   inventory: InventoryItem[];
   spks: SPK[];
   financeTransactions: FinanceTransaction[];
+  bankAccounts: BankAccount[];
   kanbanStages: KanbanStage[];
   users: UserAccount[];
   currentUser: UserAccount | null;
@@ -69,6 +72,11 @@ interface ERPContextType {
   deleteUserAccount: (id: string) => Promise<void>;
   resetFirebaseData: () => Promise<void>;
 
+  // Bank Accounts Management
+  addBankAccount: (acc: Omit<BankAccount, 'id' | 'createdAt'>) => Promise<BankAccount>;
+  updateBankAccount: (id: string, updates: Partial<BankAccount>) => Promise<void>;
+  deleteBankAccount: (id: string) => Promise<void>;
+
   // Design Upload Helper
   uploadDriveFile: (fileName: string, base64Data: string, mimeType?: string) => Promise<DesignAttachment>;
 
@@ -79,13 +87,13 @@ interface ERPContextType {
   convertQuotationToSO: (projectId: string) => void;
   
   // Payments
-  recordDPPayment: (projectId: string, amount: number, account: 'Kas' | 'Bank BRI' | 'Bank BCA' | 'E-Wallet', date: string, notes?: string, attachmentUrl?: string) => void;
-  recordFinalPayment: (projectId: string, amount: number, account: 'Kas' | 'Bank BRI' | 'Bank BCA' | 'E-Wallet', date: string, notes?: string, attachmentUrl?: string) => void;
+  recordDPPayment: (projectId: string, amount: number, account: string, date: string, notes?: string, attachmentUrl?: string) => void;
+  recordFinalPayment: (projectId: string, amount: number, account: string, date: string, notes?: string, attachmentUrl?: string) => void;
 
   // SPK
   createSPK: (spkData: Omit<SPK, 'id' | 'spkNo' | 'createdAt'>) => SPK;
   updateSPKStatus: (spkId: string, status: 'Pending' | 'In Progress' | 'Completed') => void;
-  recordSPKPayment: (spkId: string, amount: number, account: 'Kas' | 'Bank BRI' | 'Bank BCA' | 'E-Wallet', date: string, notes?: string, attachmentUrl?: string) => void;
+  recordSPKPayment: (spkId: string, amount: number, account: string, date: string, notes?: string, attachmentUrl?: string) => void;
 
   // CRM & Vendor
   addCustomer: (cust: Omit<Customer, 'id' | 'createdAt'>) => Customer;
@@ -102,6 +110,7 @@ interface ERPContextType {
 
   // Finance
   addFinanceTransaction: (tx: Omit<FinanceTransaction, 'id'>) => void;
+  recordTransfer: (fromAccount: string, toAccount: string, amount: number, date: string, notes?: string, attachmentUrl?: string) => void;
 
   // Kanban Workflow
   updateProjectKanbanStage: (projectId: string, stageId: string) => void;
@@ -155,6 +164,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [inventory, setInventory] = useState<InventoryItem[]>([]);
   const [spks, setSpks] = useState<SPK[]>([]);
   const [financeTransactions, setFinanceTransactions] = useState<FinanceTransaction[]>([]);
+  const [bankAccounts, setBankAccounts] = useState<BankAccount[]>([]);
   const [kanbanStages, setKanbanStages] = useState<KanbanStage[]>([]);
   const [users, setUsers] = useState<UserAccount[]>([]);
 
@@ -245,6 +255,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setupCollectionSync('inventory', initialInventory, setInventory);
     setupCollectionSync('spks', initialSPKs, setSpks);
     setupCollectionSync('financeTransactions', initialFinanceTransactions, setFinanceTransactions);
+    setupCollectionSync('bankAccounts', initialBankAccounts, setBankAccounts);
     setupCollectionSync('kanbanStages', initialKanbanStages, setKanbanStages);
     setupCollectionSync('users', initialUsers, setUsers);
 
@@ -264,6 +275,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       'inventory',
       'spks',
       'financeTransactions',
+      'bankAccounts',
     ];
 
     // 1. Hard delete all production, financial, SPK, inventory, customer, and vendor collections
@@ -364,6 +376,26 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const deleteUserAccount = async (id: string) => {
     await deleteDoc(doc(db, 'users', id));
+  };
+
+  // Bank Account CRUD in Firestore
+  const addBankAccount = async (accData: Omit<BankAccount, 'id' | 'createdAt'>): Promise<BankAccount> => {
+    const id = 'bank-' + Date.now();
+    const newAcc: BankAccount = {
+      ...accData,
+      id,
+      createdAt: new Date().toISOString().split('T')[0],
+    };
+    await setDoc(doc(db, 'bankAccounts', id), sanitizeForFirestore(newAcc));
+    return newAcc;
+  };
+
+  const updateBankAccount = async (id: string, updates: Partial<BankAccount>) => {
+    await updateDoc(doc(db, 'bankAccounts', id), sanitizeForFirestore(updates));
+  };
+
+  const deleteBankAccount = async (id: string) => {
+    await deleteDoc(doc(db, 'bankAccounts', id));
   };
 
   // Project CRUD with Firestore
@@ -782,6 +814,27 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setDoc(doc(db, 'financeTransactions', id), sanitizeForFirestore(newTx));
   };
 
+  const recordTransfer = (
+    fromAccount: string,
+    toAccount: string,
+    amount: number,
+    date: string,
+    notes?: string,
+    attachmentUrl?: string
+  ) => {
+    addFinanceTransaction({
+      date: date || new Date().toISOString().split('T')[0],
+      type: 'TRANSFER',
+      category: 'Transfer Antar Rekening / Pindah Dompet',
+      amount,
+      account: fromAccount,
+      toAccount,
+      notes: notes || `Transfer / Pindah Dompet dari ${fromAccount} ke ${toAccount}`,
+      paymentStatus: 'Lunas',
+      attachmentUrl,
+    });
+  };
+
   // Kanban Workflow
   const updateProjectKanbanStage = (projectId: string, stageId: string) => {
     if (stageId === 'stage-done') {
@@ -938,6 +991,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         inventory,
         spks,
         financeTransactions,
+        bankAccounts,
         kanbanStages: [...kanbanStages].sort((a, b) => (a.order || 0) - (b.order || 0)),
         users,
         currentUser,
@@ -955,6 +1009,10 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         updateUserAccount,
         deleteUserAccount,
         resetFirebaseData,
+
+        addBankAccount,
+        updateBankAccount,
+        deleteBankAccount,
 
         uploadDriveFile,
 
@@ -980,6 +1038,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         addInventoryMovement,
 
         addFinanceTransaction,
+        recordTransfer,
 
         updateProjectKanbanStage,
         addKanbanStage,

@@ -215,24 +215,40 @@ export interface InventoryItem {
   history: InventoryMovement[];
 }
 
+export type FinanceTransactionType = 
+  | 'INCOME_DP' 
+  | 'INCOME_PELUNASAN' 
+  | 'EXPENSE_MATERIAL' 
+  | 'EXPENSE_VENDOR_JAHIT' 
+  | 'EXPENSE_VENDOR_BORDIR' 
+  | 'EXPENSE_SABLON' 
+  | 'EXPENSE_PACKAGING' 
+  | 'EXPENSE_ONGKIR' 
+  | 'EXPENSE_OPERATIONAL'
+  | 'TRANSFER';
+
+export interface BankAccount {
+  id: string;
+  name: string;             // Display name e.g. "Bank BCA Utama", "Kas Tunai Workshop"
+  bankName: string;         // e.g. "BCA", "BRI", "SMBC", "SeaBank", "DANA", "Kas Tunai"
+  accountNumber?: string;   // e.g. "8221029381"
+  holderName?: string;      // e.g. "SAVZ CLOTHING / FAKHRI SABILLA ARBY"
+  type: 'Bank' | 'Kas' | 'E-Wallet';
+  initialBalance: number;
+  notes?: string;
+  createdAt?: string;
+}
+
 export interface FinanceTransaction {
   id: string;
   date: string;
   projectId?: string;
   projectName?: string;
-  type: 
-    | 'INCOME_DP' 
-    | 'INCOME_PELUNASAN' 
-    | 'EXPENSE_MATERIAL' 
-    | 'EXPENSE_VENDOR_JAHIT' 
-    | 'EXPENSE_VENDOR_BORDIR' 
-    | 'EXPENSE_SABLON' 
-    | 'EXPENSE_PACKAGING' 
-    | 'EXPENSE_ONGKIR' 
-    | 'EXPENSE_OPERATIONAL';
-  category: 'DP Customer' | 'Pelunasan Customer' | 'Pembelian Material' | 'Upah Vendor' | 'Biaya Operasional' | 'Ongkir';
+  type: FinanceTransactionType;
+  category: 'DP Customer' | 'Pelunasan Customer' | 'Pembelian Material' | 'Upah Vendor' | 'Biaya Operasional' | 'Ongkir' | 'Transfer Antar Rekening / Pindah Dompet';
   amount: number;
-  account: 'Kas' | 'Bank BRI' | 'Bank BCA' | 'E-Wallet' | 'Stok Gudang (Aset)';
+  account: string;           // Sumber Rekening / Rekening Terkait
+  toAccount?: string;         // Rekening Tujuan (Khusus Tipe TRANSFER)
   notes: string;
   paymentStatus: 'Lunas' | 'Hutang' | 'Piutang';
   attachmentUrl?: string; // Base64 image or proof of payment receipt URL (max 1MB)

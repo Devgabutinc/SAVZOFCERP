@@ -8,8 +8,62 @@ import {
   InventoryItem, 
   SPK, 
   BOMItem,
-  UserAccount 
+  UserAccount,
+  BankAccount
 } from './types';
+
+export const initialBankAccounts: BankAccount[] = [
+  {
+    id: 'bank-bca-1',
+    name: 'Bank BCA Utama',
+    bankName: 'BCA',
+    accountNumber: '8221029381',
+    holderName: 'SAVZ CLOTHING',
+    type: 'Bank',
+    initialBalance: 0,
+    createdAt: new Date().toISOString().split('T')[0],
+  },
+  {
+    id: 'bank-kas-1',
+    name: 'Kas Tunai Workshop',
+    bankName: 'Kas Tunai',
+    accountNumber: 'Tunai',
+    holderName: 'Kasir / Admin',
+    type: 'Kas',
+    initialBalance: 0,
+    createdAt: new Date().toISOString().split('T')[0],
+  },
+  {
+    id: 'bank-smbc-1',
+    name: 'Bank SMBC',
+    bankName: 'SMBC',
+    accountNumber: '90130469806',
+    holderName: 'FAKHRI SABILLA ARBY',
+    type: 'Bank',
+    initialBalance: 0,
+    createdAt: new Date().toISOString().split('T')[0],
+  },
+  {
+    id: 'bank-seabank-1',
+    name: 'Bank SeaBank',
+    bankName: 'SeaBank',
+    accountNumber: '901091765539',
+    holderName: 'FAKHRI SABILLA ARBY',
+    type: 'Bank',
+    initialBalance: 0,
+    createdAt: new Date().toISOString().split('T')[0],
+  },
+  {
+    id: 'bank-dana-1',
+    name: 'E-Wallet DANA',
+    bankName: 'DANA',
+    accountNumber: '082111321173',
+    holderName: 'FAKHRI SABILLA ARBY',
+    type: 'E-Wallet',
+    initialBalance: 0,
+    createdAt: new Date().toISOString().split('T')[0],
+  }
+];
 
 export const initialUsers: UserAccount[] = [
   {
