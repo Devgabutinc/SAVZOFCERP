@@ -1,0 +1,975 @@
+import React, { useState } from 'react';
+import { useERP } from '../context/ERPContext';
+import { KanbanStage, Project } from '../types';
+import { 
+  Kanban, 
+  Plus, 
+  Trash2, 
+  MoveRight, 
+  MoveLeft, 
+  Clock, 
+  User, 
+  Image as ImageIcon,
+  X,
+  AlertTriangle,
+  ChevronRight,
+  ClipboardCheck,
+  Shield,
+  Lock,
+  Calendar,
+  Sparkles,
+  CheckCircle2,
+  Filter,
+  ListOrdered,
+  Settings2
+} from 'lucide-react';
+import { ProjectClosingModal } from './ProjectClosingModal';
+import { MasterWorkflowModal } from './MasterWorkflowModal';
+
+export const ProductionKanban: React.FC = () => {
+  const { 
+    kanbanStages, 
+    projects, 
+    vendors, 
+    spks,
+    bomItems,
+    updateProjectKanbanStage, 
+    updateProject,
+    addKanbanStage, 
+    deleteKanbanStage,
+    userRole,
+    currentUser,
+    activeVendorId
+  } = useERP();
+
+  const [isAddStageModalOpen, setIsAddStageModalOpen] = useState(false);
+  const [isMasterWorkflowModalOpen, setIsMasterWorkflowModalOpen] = useState(false);
+  const [newStageName, setNewStageName] = useState('');
+  const [newStageColor, setNewStageColor] = useState('bg-slate-100 text-slate-800 border-slate-300');
+  const [closingProjectId, setClosingProjectId] = useState<string | null>(null);
+  const [adminVendorFilter, setAdminVendorFilter] = useState<string>('all');
+  const [activeTab, setActiveTab] = useState<'kanban' | 'master_schedule'>('kanban');
+  const [bomLockAlertProject, setBomLockAlertProject] = useState<Project | null>(null);
+
+  // Stage Move Handler with Strict Business Flow Validation (BOM Check & Role Security)
+  const handleStageMove = (projectId: string, targetStageId: string) => {
+    const proj = projects.find(p => p.id === projectId);
+    if (!proj) return;
+
+    const currentStageIndex = kanbanStages.findIndex(s => s.id === proj.kanbanStageId);
+    const targetStageIndex = kanbanStages.findIndex(s => s.id === targetStageId);
+
+    // Security Check 1: Non-admin CANNOT move backwards
+    if (!isAdmin && targetStageIndex < currentStageIndex) {
+      alert('Akses Ditolak: Role Penjahit / Vendor tidak memiliki izin untuk memundurkan stage workflow.');
+      return;
+    }
+
+    // Security Check 2: Non-admin can ONLY move forward if the CURRENT stage is within their role domain
+    const currentStageObj = kanbanStages[currentStageIndex];
+    if (!isAdmin && currentStageObj && !canUserEditStage(currentStageObj)) {
+      alert(`Akses Ditolak: Anda tidak memiliki wewenang untuk mengubah status di tahap "${currentStageObj.name}".`);
+      return;
+    }
+
+    const projectBOM = bomItems.filter(b => b.projectId === projectId);
+
+    // Enforce business rule: Cannot move past Stage #1 if BOM has not been input!
+    if (targetStageIndex > 0 && projectBOM.length === 0) {
+      setBomLockAlertProject(proj);
+      return;
+    }
+
+    updateProjectKanbanStage(projectId, targetStageId);
+  };
+
+  // Master Schedule Modal State
+  const [scheduleEditingProject, setScheduleEditingProject] = useState<Project | null>(null);
+  const [tempStageDeadlines, setTempStageDeadlines] = useState<{ [stageId: string]: string }>({});
+
+  const isAdmin = userRole === 'Owner' || userRole === 'Finance' || userRole === 'Admin';
+
+  // Identify current vendor account
+  const getVendorObjForCurrentUser = () => {
+    if (currentUser?.vendorId) {
+      return vendors.find(v => v.id === currentUser.vendorId);
+    }
+    if (activeVendorId) {
+      return vendors.find(v => v.id === activeVendorId);
+    }
+    if (currentUser?.name) {
+      return vendors.find(v => v.name.toLowerCase().trim() === currentUser.name.toLowerCase().trim());
+    }
+    return undefined;
+  };
+
+  const userVendorObj = getVendorObjForCurrentUser();
+  const vendorType = userVendorObj?.type || '';
+
+  // Filter projects by vendor assignment (Privacy Protection)
+  const visibleProjects = projects.filter(proj => {
+    if (isAdmin) {
+      if (adminVendorFilter === 'all') return true;
+      return (
+        proj.vendorJahitId === adminVendorFilter ||
+        proj.vendorBordirId === adminVendorFilter ||
+        spks.some(s => s.projectId === proj.id && s.vendorId === adminVendorFilter)
+      );
+    }
+
+    // Vendor / Worker Role Isolation
+    if (userVendorObj) {
+      const vId = userVendorObj.id;
+      const isAssigned = (
+        proj.vendorJahitId === vId ||
+        proj.vendorBordirId === vId ||
+        spks.some(s => s.projectId === proj.id && (s.vendorId === vId || s.vendorName.toLowerCase().trim() === userVendorObj.name.toLowerCase().trim()))
+      );
+      return isAssigned;
+    }
+
+    // Fallback if no explicit vendorObj linked
+    if (currentUser?.name) {
+      const uName = currentUser.name.toLowerCase();
+      return spks.some(s => s.projectId === proj.id && s.vendorName.toLowerCase().includes(uName));
+    }
+
+    return true;
+  });
+
+  // Role permissions per stage
+  const canUserEditStage = (stage: KanbanStage): boolean => {
+    if (isAdmin) return true;
+
+    const sId = stage.id.toLowerCase();
+    const sName = stage.name.toLowerCase();
+
+    // Penjahit / Vendor Jahit
+    if (userRole === 'Karyawan Jahit' || vendorType === 'Jahit' || vendorType === 'Konveksi') {
+      return (
+        sId.includes('potong') || sName.includes('potong') ||
+        sId.includes('jahit') || sName.includes('jahit') ||
+        sId.includes('qc') || sName.includes('qc') || sName.includes('finishing')
+      );
+    }
+
+    // Operator Sablon / Vendor Sablon
+    if (userRole === 'Karyawan Sablon' || vendorType === 'Sablon') {
+      return sId.includes('sablon') || sName.includes('sablon') || sName.includes('dtf');
+    }
+
+    // Operator Bordir / Vendor Bordir
+    if (userRole === 'Karyawan Bordir' || vendorType === 'Bordir') {
+      return sId.includes('bordir') || sName.includes('bordir') || sName.includes('embroidery');
+    }
+
+    if (userRole === 'Vendor') {
+      if (vendorType === 'Sablon') return sId.includes('sablon') || sName.includes('sablon');
+      if (vendorType === 'Bordir') return sId.includes('bordir') || sName.includes('bordir');
+      return (
+        sId.includes('potong') || sName.includes('potong') ||
+        sId.includes('jahit') || sName.includes('jahit') ||
+        sId.includes('qc') || sName.includes('qc') || sName.includes('finishing')
+      );
+    }
+
+    return false;
+  };
+
+  const getStageAllowedRoleLabel = (stageId: string, stageName: string) => {
+    const sId = stageId.toLowerCase();
+    const sName = stageName.toLowerCase();
+
+    if (sId.includes('backlog') || sId.includes('material') || sName.includes('backlog') || sName.includes('material')) {
+      return { label: 'Owner / Admin', color: 'bg-amber-500/10 text-amber-300 border-amber-500/30' };
+    }
+    if (sId.includes('potong') || sName.includes('potong')) {
+      return { label: 'Penjahit / Cutting', color: 'bg-orange-500/10 text-orange-300 border-orange-500/30' };
+    }
+    if (sId.includes('bordir') || sName.includes('bordir')) {
+      return { label: 'Bordir Komputer', color: 'bg-indigo-500/10 text-indigo-300 border-indigo-500/30' };
+    }
+    if (sId.includes('sablon') || sName.includes('sablon')) {
+      return { label: 'Operator Sablon', color: 'bg-purple-500/10 text-purple-300 border-purple-500/30' };
+    }
+    if (sId.includes('jahit') || sName.includes('jahit')) {
+      return { label: 'Penjahit / Konveksi', color: 'bg-blue-500/10 text-blue-300 border-blue-500/30' };
+    }
+    if (sId.includes('qc') || sName.includes('qc') || sName.includes('finishing')) {
+      return { label: 'QC & Finishing', color: 'bg-teal-500/10 text-teal-300 border-teal-500/30' };
+    }
+    if (sId.includes('done') || sId.includes('packing') || sName.includes('kirim') || sName.includes('delivery')) {
+      return { label: 'Owner Delivery', color: 'bg-emerald-500/10 text-emerald-300 border-emerald-500/30' };
+    }
+
+    return { label: 'Disesuaikan Role', color: 'bg-slate-800 text-slate-300 border-slate-700' };
+  };
+
+  const handleAddStageSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newStageName.trim()) return;
+    addKanbanStage(newStageName, newStageColor);
+    setNewStageName('');
+    setIsAddStageModalOpen(false);
+  };
+
+  const getVendorName = (vendorId?: string) => {
+    if (!vendorId) return '-';
+    return vendors.find(v => v.id === vendorId)?.name || '-';
+  };
+
+  // Open Master Schedule Editor Modal for a project
+  const openMasterScheduleModal = (proj: Project) => {
+    if (!isAdmin) return;
+    setScheduleEditingProject(proj);
+    setTempStageDeadlines(proj.stageDeadlines || {});
+  };
+
+  // Auto calculate sub-deadlines backwards from final project deadline
+  const autoCalculateSubDeadlines = () => {
+    if (!scheduleEditingProject?.deadline) return;
+
+    const finalDate = new Date(scheduleEditingProject.deadline);
+    const totalStages = kanbanStages.length;
+    const computed: { [stageId: string]: string } = {};
+
+    kanbanStages.forEach((stage, idx) => {
+      // Days offset before final deadline
+      const daysBeforeFinal = (totalStages - 1 - idx) * 2;
+      const stageDate = new Date(finalDate);
+      stageDate.setDate(stageDate.getDate() - daysBeforeFinal);
+      computed[stage.id] = stageDate.toISOString().split('T')[0];
+    });
+
+    setTempStageDeadlines(computed);
+  };
+
+  const saveMasterSchedule = () => {
+    if (!scheduleEditingProject) return;
+    updateProject(scheduleEditingProject.id, {
+      stageDeadlines: tempStageDeadlines
+    });
+    setScheduleEditingProject(null);
+  };
+
+  // Sub-deadline status calculator for card badges
+  const getSubDeadlineBadge = (proj: Project, stageId: string) => {
+    const targetStr = proj.stageDeadlines?.[stageId];
+    if (!targetStr) {
+      if (!isAdmin) return null;
+      return (
+        <button
+          onClick={() => openMasterScheduleModal(proj)}
+          className="text-[10px] text-slate-500 hover:text-amber-300 flex items-center gap-1 font-mono transition-colors"
+          title="Atur Target Sub-Deadline Process"
+        >
+          <Calendar className="w-3 h-3 text-slate-600" />
+          <span>Set Target</span>
+        </button>
+      );
+    }
+
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const target = new Date(targetStr);
+    target.setHours(0, 0, 0, 0);
+
+    const diffTime = target.getTime() - today.getTime();
+    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+
+    if (diffDays < 0) {
+      return isAdmin ? (
+        <button
+          onClick={() => openMasterScheduleModal(proj)}
+          className="bg-rose-500/20 text-rose-300 border border-rose-500/40 px-2 py-0.5 rounded text-[10px] font-mono font-bold flex items-center gap-1 animate-pulse"
+          title={`Target Pengerjaan: ${targetStr} (Overdue ${Math.abs(diffDays)} Hari)`}
+        >
+          <AlertTriangle className="w-3 h-3 text-rose-400" />
+          <span>Overdue {Math.abs(diffDays)}H ({targetStr})</span>
+        </button>
+      ) : (
+        <span
+          className="bg-rose-500/20 text-rose-300 border border-rose-500/40 px-2 py-0.5 rounded text-[10px] font-mono font-bold flex items-center gap-1 animate-pulse"
+          title={`Target Pengerjaan: ${targetStr}`}
+        >
+          <AlertTriangle className="w-3 h-3 text-rose-400" />
+          <span>Overdue {Math.abs(diffDays)}H ({targetStr})</span>
+        </span>
+      );
+    } else if (diffDays === 0) {
+      return isAdmin ? (
+        <button
+          onClick={() => openMasterScheduleModal(proj)}
+          className="bg-amber-500/20 text-amber-300 border border-amber-500/40 px-2 py-0.5 rounded text-[10px] font-mono font-bold flex items-center gap-1"
+          title={`Target Pengerjaan: ${targetStr} (Deadline Hari Ini)`}
+        >
+          <Clock className="w-3 h-3 text-amber-400" />
+          <span>Target Hari Ini ({targetStr})</span>
+        </button>
+      ) : (
+        <span
+          className="bg-amber-500/20 text-amber-300 border border-amber-500/40 px-2 py-0.5 rounded text-[10px] font-mono font-bold flex items-center gap-1"
+          title={`Target Pengerjaan: ${targetStr}`}
+        >
+          <Clock className="w-3 h-3 text-amber-400" />
+          <span>Target Hari Ini ({targetStr})</span>
+        </span>
+      );
+    } else {
+      return isAdmin ? (
+        <button
+          onClick={() => openMasterScheduleModal(proj)}
+          className="bg-emerald-500/10 text-emerald-300 border border-emerald-500/30 px-2 py-0.5 rounded text-[10px] font-mono font-semibold flex items-center gap-1 hover:border-emerald-400 transition-colors"
+          title={`Target Pengerjaan: ${targetStr}`}
+        >
+          <Calendar className="w-3 h-3 text-emerald-400" />
+          <span>Target: {targetStr} ({diffDays}H lagi)</span>
+        </button>
+      ) : (
+        <span
+          className="bg-emerald-500/10 text-emerald-300 border border-emerald-500/30 px-2 py-0.5 rounded text-[10px] font-mono font-semibold flex items-center gap-1"
+          title={`Target Pengerjaan: ${targetStr}`}
+        >
+          <Calendar className="w-3 h-3 text-emerald-400" />
+          <span>Target: {targetStr} ({diffDays}H lagi)</span>
+        </span>
+      );
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      
+      {/* Header Bar */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-slate-900 p-5 rounded-2xl border border-slate-800 shadow-md">
+        <div>
+          <div className="flex items-center gap-3">
+            <div className="p-2.5 rounded-xl bg-amber-500/10 text-amber-400 border border-amber-500/20">
+              <Kanban className="w-6 h-6" />
+            </div>
+            <div>
+              <h1 className="text-xl font-bold text-white flex items-center gap-2">
+                <span>Jadwal Produksi (Workflow & Master Schedule)</span>
+              </h1>
+              <p className="text-xs text-slate-400 mt-0.5">
+                Monitoring pengerjaan order per tahap proses produksi dengan otorisasi khusus role vendor dan master sub-deadline target.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {/* Action Controls & Tab Switcher */}
+        <div className="flex flex-wrap items-center gap-2">
+          
+          {/* View Mode Switcher */}
+          <div className="flex items-center bg-slate-950 p-1 rounded-xl border border-slate-800 text-xs">
+            <button
+              onClick={() => setActiveTab('kanban')}
+              className={`px-3 py-1.5 rounded-lg font-bold flex items-center gap-1.5 transition-colors ${
+                activeTab === 'kanban' 
+                  ? 'bg-amber-500 text-slate-950 shadow-sm' 
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              <Kanban className="w-3.5 h-3.5" />
+              <span>Board Kanban</span>
+            </button>
+            <button
+              onClick={() => setActiveTab('master_schedule')}
+              className={`px-3 py-1.5 rounded-lg font-bold flex items-center gap-1.5 transition-colors ${
+                activeTab === 'master_schedule' 
+                  ? 'bg-amber-500 text-slate-950 shadow-sm' 
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              <ListOrdered className="w-3.5 h-3.5" />
+              <span>Master Schedule Sub-Deadline</span>
+            </button>
+          </div>
+
+          {userRole === 'Owner' && (
+            <button
+              onClick={() => setIsMasterWorkflowModalOpen(true)}
+              className="inline-flex items-center gap-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold px-3.5 py-1.5 rounded-xl transition-colors text-xs shadow-md"
+            >
+              <Settings2 className="w-4 h-4" />
+              <span>Master Workflow Manager</span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Security Banner & Multi-Vendor Filter */}
+      <div className="bg-slate-900 border border-slate-800 p-4 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm">
+        
+        <div className="flex items-center gap-3">
+          <div className="p-2 rounded-xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 shrink-0">
+            <Shield className="w-5 h-5" />
+          </div>
+          <div className="text-xs">
+            <span className="font-bold text-emerald-400 block">
+              {!isAdmin 
+                ? `Proteksi Rahasia Vendor: ${userVendorObj?.name || currentUser?.name || 'Vendor Active'}`
+                : 'Otorisasi Flow Proses & Master Schedule Central'}
+            </span>
+            <span className="text-slate-400 text-[11px]">
+              {!isAdmin 
+                ? `Hanya menampilkan jadwal pengerjaan yang ditugaskan khusus untuk konveksi ${userVendorObj?.name || currentUser?.name}.`
+                : 'Pilih filter vendor untuk meninjau jadwal spesifik masing-masing mitra konveksi.'}
+            </span>
+          </div>
+        </div>
+
+        {/* Vendor Filter for Owner/Finance */}
+        {isAdmin && (
+          <div className="flex items-center gap-2 bg-slate-950 px-3 py-2 rounded-xl border border-slate-800 text-xs shrink-0">
+            <Filter className="w-3.5 h-3.5 text-amber-400" />
+            <span className="text-slate-400 font-semibold">Filter Vendor:</span>
+            <select
+              value={adminVendorFilter}
+              onChange={(e) => setAdminVendorFilter(e.target.value)}
+              className="bg-slate-900 text-amber-300 font-bold px-2.5 py-1 rounded-lg border border-slate-700 focus:outline-none focus:border-amber-400 cursor-pointer"
+            >
+              <option value="all">Semua Vendor ({projects.length} Total Order)</option>
+              {vendors.map(v => {
+                const count = projects.filter(p => p.vendorJahitId === v.id || p.vendorBordirId === v.id).length;
+                return (
+                  <option key={v.id} value={v.id}>
+                    {v.name} ({v.type}) — {count} Order
+                  </option>
+                );
+              })}
+            </select>
+          </div>
+        )}
+      </div>
+
+      {/* ================= VIEW TAB 1: KANBAN BOARD FLOW ================= */}
+      {activeTab === 'kanban' && (
+        <div className="overflow-x-auto pb-6">
+          <div className="flex items-start gap-4 min-w-max">
+            {kanbanStages.map((stage) => {
+              const stageProjects = visibleProjects.filter(p => p.kanbanStageId === stage.id);
+              const isEditableByRole = canUserEditStage(stage);
+              const stageRoleInfo = getStageAllowedRoleLabel(stage.id, stage.name);
+
+              return (
+                <div 
+                  key={stage.id} 
+                  className={`w-80 bg-slate-900 border rounded-2xl flex flex-col max-h-[78vh] shadow-lg shrink-0 transition-all ${
+                    isEditableByRole ? 'border-slate-800' : 'border-slate-800/60 opacity-95'
+                  }`}
+                >
+                  
+                  {/* Stage Column Header */}
+                  <div className="p-3.5 border-b border-slate-800 bg-slate-950/70 rounded-t-2xl space-y-2">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <span className={`w-3 h-3 rounded-full ${stage.color.split(' ')[0]}`}></span>
+                        <h3 className="font-bold text-sm text-white">{stage.name}</h3>
+                        <span className="text-xs bg-slate-800 text-slate-300 font-bold px-2 py-0.5 rounded-full border border-slate-700">
+                          {stageProjects.length}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-1">
+                        {!isEditableByRole && (
+                          <span className="text-[10px] bg-slate-800 text-slate-400 font-medium px-2 py-0.5 rounded flex items-center gap-1 border border-slate-700/60" title={`Tahap ini khusus role terkait.`}>
+                            <Lock className="w-3 h-3 text-slate-500" /> Read-only
+                          </span>
+                        )}
+
+                        {userRole === 'Owner' && kanbanStages.length > 3 && (
+                          <button
+                            onClick={() => {
+                              if (confirm(`Hapus stage "${stage.name}"? Project di dalamnya akan dipindahkan.`)) {
+                                deleteKanbanStage(stage.id);
+                              }
+                            }}
+                            className="p-1 text-slate-500 hover:text-rose-400 transition-colors"
+                            title="Hapus Stage"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Stage Role Permission Tag */}
+                    <div className="flex items-center justify-between text-[10px]">
+                      <span className={`px-2 py-0.5 rounded border font-semibold ${stageRoleInfo.color}`}>
+                        Role: {stageRoleInfo.label}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Stage Cards List */}
+                  <div className="p-3 space-y-3 overflow-y-auto flex-1">
+                    {stageProjects.length === 0 ? (
+                      <div className="p-6 text-center text-xs text-slate-600 border border-dashed border-slate-800/80 rounded-xl">
+                        Tidak ada project di tahap ini
+                      </div>
+                    ) : (
+                      stageProjects.map((proj) => {
+                        const currentStageIndex = kanbanStages.findIndex(s => s.id === stage.id);
+                        const prevStage = kanbanStages[currentStageIndex - 1];
+                        const nextStage = kanbanStages[currentStageIndex + 1];
+
+                        // STRICT ROLE SECURITY RULES:
+                        // 1. Moving Prev (backward): STRICTLY FOR ADMIN / OWNER ONLY.
+                        const canMovePrev = isAdmin && !!prevStage;
+
+                        // 2. Moving Next (forward): Allowed for Admin OR if current stage is authorized for user's role.
+                        const canMoveNext = !!nextStage && (isAdmin || isEditableByRole);
+
+                        return (
+                          <div 
+                            key={proj.id} 
+                            className="bg-slate-950 p-4 rounded-xl border border-slate-800/80 hover:border-slate-700 transition-all shadow-sm space-y-3 relative group"
+                          >
+                            {/* Project Header */}
+                            <div>
+                              <div className="flex items-center justify-between gap-1">
+                                <span className="text-[10px] font-mono text-amber-400 font-bold uppercase">
+                                  {proj.salesOrderNo || proj.quotationNo}
+                                </span>
+                                {proj.stageDeadlines && (
+                                  <div>
+                                    {getSubDeadlineBadge(proj, stage.id)}
+                                  </div>
+                                )}
+                              </div>
+
+                              <h4 className="font-bold text-white text-sm leading-snug line-clamp-2 mt-0.5">
+                                {proj.projectName}
+                              </h4>
+                              <p className="text-xs text-slate-400">{proj.customerName} ({proj.companyName || '-'})</p>
+                            </div>
+
+                            {/* Item Summary */}
+                            <div className="text-xs text-slate-300 bg-slate-900/90 p-2 rounded-lg border border-slate-800/70">
+                              {proj.items.map(i => `${i.productName} (${i.qty} pcs)`).join(', ')}
+                            </div>
+
+                            {/* Vendor Assignment & Sub-Deadline Quick Info */}
+                            <div className="space-y-1 text-[11px] text-slate-400">
+                              <div className="flex items-center justify-between text-[10px]">
+                                <span>Vendor Jahit: <strong className="text-slate-200">{getVendorName(proj.vendorJahitId)}</strong></span>
+                                <span>Bordir: <strong className="text-slate-200">{getVendorName(proj.vendorBordirId)}</strong></span>
+                              </div>
+
+                              <div className="flex items-center justify-between pt-1 border-t border-slate-900">
+                                <span className="flex items-center gap-1 text-slate-300 font-mono text-[10px]">
+                                  <Clock className="w-3 h-3 text-amber-400" /> Deadline Final: {proj.deadline}
+                                </span>
+
+                                {!proj.stageDeadlines && (
+                                  <div>{getSubDeadlineBadge(proj, stage.id)}</div>
+                                )}
+                              </div>
+                            </div>
+
+                            {/* Closing & Material Quick Action (Admin Only) */}
+                            {isAdmin && (
+                              <button
+                                onClick={() => setClosingProjectId(proj.id)}
+                                className="w-full py-1.5 px-2 bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/30 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors"
+                              >
+                                <ClipboardCheck className="w-3.5 h-3.5" />
+                                <span>Cek Material & Closing Biaya</span>
+                              </button>
+                            )}
+
+                            {/* Stage Navigation Arrows */}
+                            <div className="flex items-center justify-between pt-2 border-t border-slate-800/80 text-[10px]">
+                              {prevStage ? (
+                                canMovePrev ? (
+                                  <button
+                                    onClick={() => handleStageMove(proj.id, prevStage.id)}
+                                    className="p-1 text-slate-400 hover:text-white hover:bg-slate-800 rounded transition-colors flex items-center font-medium"
+                                    title={`Mundur ke: ${prevStage.name}`}
+                                  >
+                                    <MoveLeft className="w-3.5 h-3.5 mr-1 text-amber-400" />
+                                    <span>{prevStage.name.split(' ')[0]}</span>
+                                  </button>
+                                ) : (
+                                  <span className="text-slate-600 flex items-center cursor-not-allowed">
+                                    <Lock className="w-3 h-3 mr-1 text-slate-600" /> {prevStage.name.split(' ')[0]}
+                                  </span>
+                                )
+                              ) : <div></div>}
+
+                              {isAdmin && (
+                                <button
+                                  onClick={() => openMasterScheduleModal(proj)}
+                                  className="p-1 text-slate-400 hover:text-amber-300 transition-colors"
+                                  title="Atur Master Schedule Stage Deadline"
+                                >
+                                  <Calendar className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+
+                              {nextStage ? (
+                                canMoveNext ? (
+                                  <button
+                                    onClick={() => handleStageMove(proj.id, nextStage.id)}
+                                    className="p-1 text-slate-400 hover:text-emerald-400 hover:bg-slate-800 rounded transition-colors flex items-center font-semibold"
+                                    title={`Maju ke: ${nextStage.name}`}
+                                  >
+                                    <span>{nextStage.name.split(' ')[0]}</span>
+                                    <MoveRight className="w-3.5 h-3.5 ml-1 text-emerald-400" />
+                                  </button>
+                                ) : (
+                                  <span className="text-slate-600 flex items-center cursor-not-allowed">
+                                    {nextStage.name.split(' ')[0]} <Lock className="w-3 h-3 ml-1 text-slate-600" />
+                                  </span>
+                                )
+                              ) : null}
+                            </div>
+
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* ================= VIEW TAB 2: MASTER SCHEDULE SUB-DEADLINE MATRIX ================= */}
+      {activeTab === 'master_schedule' && (
+        <div className="bg-slate-900 rounded-2xl border border-slate-800 overflow-hidden shadow-sm space-y-4 p-5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800 pb-4">
+            <div>
+              <h3 className="text-base font-bold text-white flex items-center gap-2">
+                <ListOrdered className="w-5 h-5 text-amber-400" />
+                <span>Master Schedule & Sub-Deadline Matriks</span>
+              </h3>
+              <p className="text-xs text-slate-400 mt-0.5">
+                Target waktu pengerjaan rinci untuk tiap tahap proses (Belanja Bahan, Potong, Bordir/Sablon, Jahit, QC, Delivery).
+              </p>
+            </div>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs border-collapse min-w-max">
+              <thead>
+                <tr className="bg-slate-950 text-slate-400 font-semibold uppercase tracking-wider border-b border-slate-800">
+                  <th className="p-3">Order & Project</th>
+                  <th className="p-3">Vendor Jahit</th>
+                  <th className="p-3">Deadline Final</th>
+                  <th className="p-3">Tahap Saat Ini</th>
+                  {kanbanStages.map(s => (
+                    <th key={s.id} className="p-3 text-center border-l border-slate-800/50">
+                      {s.name}
+                    </th>
+                  ))}
+                  <th className="p-3 text-right">Aksi</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-800/80">
+                {visibleProjects.length === 0 ? (
+                  <tr>
+                    <td colSpan={5 + kanbanStages.length} className="p-8 text-center text-slate-500">
+                      Belum ada order produksi yang terdaftar.
+                    </td>
+                  </tr>
+                ) : (
+                  visibleProjects.map((proj) => {
+                    const currentStageObj = kanbanStages.find(s => s.id === proj.kanbanStageId);
+                    return (
+                      <tr key={proj.id} className="hover:bg-slate-950/40 transition-colors">
+                        <td className="p-3">
+                          <span className="font-mono font-bold text-amber-400 text-[11px] block">
+                            {proj.salesOrderNo || proj.quotationNo}
+                          </span>
+                          <span className="font-bold text-white text-xs leading-snug block">
+                            {proj.projectName}
+                          </span>
+                          <span className="text-[11px] text-slate-400">
+                            {proj.customerName}
+                          </span>
+                        </td>
+                        <td className="p-3 font-semibold text-slate-300">
+                          {getVendorName(proj.vendorJahitId)}
+                        </td>
+                        <td className="p-3 font-mono font-bold text-amber-300">
+                          {proj.deadline}
+                        </td>
+                        <td className="p-3">
+                          <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-800 text-amber-300 border border-slate-700">
+                            {currentStageObj?.name || proj.kanbanStageId}
+                          </span>
+                        </td>
+
+                        {/* Stage Sub-Deadline Columns */}
+                        {kanbanStages.map(s => {
+                          const target = proj.stageDeadlines?.[s.id];
+                          const isCurrentStage = proj.kanbanStageId === s.id;
+                          return (
+                            <td 
+                              key={s.id} 
+                              className={`p-3 text-center border-l border-slate-800/50 font-mono text-[11px] ${
+                                isCurrentStage ? 'bg-amber-500/10 font-bold' : ''
+                              }`}
+                            >
+                              {target ? (
+                                <span className={isCurrentStage ? 'text-amber-300 font-bold' : 'text-slate-300'}>
+                                  {target}
+                                </span>
+                              ) : (
+                                <span className="text-slate-600">-</span>
+                              )}
+                            </td>
+                          );
+                        })}
+
+                        <td className="p-3 text-right">
+                          {isAdmin ? (
+                            <button
+                              onClick={() => openMasterScheduleModal(proj)}
+                              className="px-3 py-1.5 bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/30 rounded-lg font-semibold text-[11px] transition-colors"
+                            >
+                              Edit Schedule
+                            </button>
+                          ) : (
+                            <span className="text-[11px] text-slate-500 italic">Read-only</span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* ================= MASTER SCHEDULE EDIT MODAL ================= */}
+      {scheduleEditingProject && (
+        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-2xl shadow-2xl p-6 space-y-5 max-h-[90vh] overflow-y-auto">
+            
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+              <div>
+                <h3 className="font-bold text-white text-base flex items-center gap-2">
+                  <Calendar className="w-5 h-5 text-amber-400" />
+                  <span>Setup Master Sub-Deadline Schedule</span>
+                </h3>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  {scheduleEditingProject.projectName} ({scheduleEditingProject.salesOrderNo || scheduleEditingProject.quotationNo})
+                </p>
+              </div>
+              <button onClick={() => setScheduleEditingProject(null)} className="text-slate-400 hover:text-white">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-3">
+              <div className="flex items-center justify-between text-xs">
+                <div>
+                  <span className="text-slate-400">Deadline Final Project: </span>
+                  <strong className="text-amber-300 font-mono text-sm">{scheduleEditingProject.deadline}</strong>
+                </div>
+                <button
+                  type="button"
+                  onClick={autoCalculateSubDeadlines}
+                  className="px-3 py-1.5 bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-colors"
+                  title="Hitung otomatis target tanggal tiap tahap berdasarkan deadline akhir"
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-indigo-400" />
+                  <span>⚡ Auto-Generate Schedule</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="space-y-3">
+              <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider">
+                Target Date Per Stage Process:
+              </label>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {kanbanStages.map((stage) => {
+                  const roleTag = getStageAllowedRoleLabel(stage.id, stage.name);
+                  return (
+                    <div key={stage.id} className="bg-slate-950 p-3 rounded-xl border border-slate-800 space-y-1.5">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-bold text-white flex items-center gap-1.5">
+                          <span className={`w-2.5 h-2.5 rounded-full ${stage.color.split(' ')[0]}`}></span>
+                          {stage.name}
+                        </span>
+                        <span className={`text-[10px] px-2 py-0.5 rounded border ${roleTag.color}`}>
+                          {roleTag.label}
+                        </span>
+                      </div>
+
+                      <input
+                        type="date"
+                        value={tempStageDeadlines[stage.id] || ''}
+                        onChange={(e) => setTempStageDeadlines({
+                          ...tempStageDeadlines,
+                          [stage.id]: e.target.value
+                        })}
+                        className="w-full bg-slate-900 border border-slate-700 text-amber-300 font-mono font-bold rounded-lg px-3 py-1.5 text-xs focus:outline-none focus:border-amber-400"
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-800">
+              <button
+                type="button"
+                onClick={() => setScheduleEditingProject(null)}
+                className="px-4 py-2 text-slate-400 hover:text-white text-xs font-medium"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={saveMasterSchedule}
+                className="px-5 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs rounded-xl shadow-md flex items-center gap-2"
+              >
+                <CheckCircle2 className="w-4 h-4" />
+                <span>Simpan Master Schedule</span>
+              </button>
+            </div>
+
+          </div>
+        </div>
+      )}
+
+      {/* Add Stage Modal */}
+      {isAddStageModalOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-md shadow-2xl p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="font-bold text-white text-base">Tambah Tahap Workflow Produksi</h3>
+              <button onClick={() => setIsAddStageModalOpen(false)} className="text-slate-400 hover:text-white">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleAddStageSubmit} className="space-y-4">
+              <div>
+                <label className="block text-xs font-medium text-slate-400 mb-1">Nama Tahapan Baru</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="Contoh: Washing / Quality Control 2"
+                  value={newStageName}
+                  onChange={(e) => setNewStageName(e.target.value)}
+                  className="w-full bg-slate-950 border border-slate-700 text-white rounded-lg px-3 py-2 text-sm focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-400 mb-1">Warna Badge</label>
+                <select
+                  value={newStageColor}
+                  onChange={(e) => setNewStageColor(e.target.value)}
+                  className="w-full bg-slate-950 border border-slate-700 text-white rounded-lg px-3 py-2 text-sm focus:outline-none"
+                >
+                  <option value="bg-slate-100 text-slate-800 border-slate-300">Slate Default</option>
+                  <option value="bg-amber-100 text-amber-800 border-amber-300">Amber Warning</option>
+                  <option value="bg-purple-100 text-purple-800 border-purple-300">Purple Sablon</option>
+                  <option value="bg-emerald-100 text-emerald-800 border-emerald-300">Emerald Success</option>
+                  <option value="bg-blue-100 text-blue-800 border-blue-300">Blue Process</option>
+                </select>
+              </div>
+
+              <div className="flex items-center justify-end gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setIsAddStageModalOpen(false)}
+                  className="px-4 py-2 text-slate-400 hover:text-white text-xs font-medium"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs rounded-xl shadow-md"
+                >
+                  Simpan Tahap
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Project Closing & Material Reconciliation Modal */}
+      {closingProjectId && (
+        <ProjectClosingModal
+          projectId={closingProjectId}
+          isOpen={!!closingProjectId}
+          onClose={() => setClosingProjectId(null)}
+        />
+      )}
+
+      {/* Master Workflow Manager Modal */}
+      <MasterWorkflowModal
+        isOpen={isMasterWorkflowModalOpen}
+        onClose={() => setIsMasterWorkflowModalOpen(false)}
+      />
+
+      {/* BOM Validation Lock Alert Modal */}
+      {bomLockAlertProject && (
+        <div className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4">
+          <div className="bg-slate-900 border border-amber-500/40 rounded-2xl w-full max-w-md shadow-2xl p-6 space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="p-3 bg-rose-500/20 text-rose-400 border border-rose-500/30 rounded-2xl shrink-0 animate-bounce">
+                <Lock className="w-6 h-6" />
+              </div>
+              <div>
+                <h3 className="font-bold text-white text-base leading-snug">
+                  WORKFLOW DIKUNCI: BOM Belum Diinput!
+                </h3>
+                <p className="text-xs text-amber-300 font-semibold mt-0.5">
+                  Project: {bomLockAlertProject.projectName} ({bomLockAlertProject.customerName})
+                </p>
+              </div>
+            </div>
+
+            <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-2 text-xs text-slate-300 leading-relaxed">
+              <p>
+                Sesuai SOP bisnis konveksi yang ketat, sebelum order melaju ke <strong className="text-white">Tahap #2 (Material Purchase / Potong / Jahit / Bordir)</strong>, Owner/Admin <strong className="text-amber-400">WAJIB</strong> menginput rincian BOM (Bahan Kain, Benang, Aksesoris & Estimasi Biaya) terlebih dahulu!
+              </p>
+              <p className="text-slate-400 text-[11px] pt-1 border-t border-slate-800/80">
+                💡 <em>Hal ini dilakukan agar HPP aktual tercatat presisi & tidak terjadi kebocoran keuangan konveksi.</em>
+              </p>
+            </div>
+
+            <div className="flex items-center justify-end gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => setBomLockAlertProject(null)}
+                className="px-4 py-2 text-slate-400 hover:text-white text-xs font-semibold"
+              >
+                Tutup
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setBomLockAlertProject(null);
+                  alert(`Silakan buka menu "BOM & Pembelian Material" lalu pilih project "${bomLockAlertProject.projectName}" untuk menginput kebutuhan kain.`);
+                }}
+                className="px-4 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs rounded-xl shadow-md flex items-center gap-1.5"
+              >
+                <span>Input BOM Sekarang</span>
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+    </div>
+  );
+};

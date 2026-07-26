@@ -1,0 +1,127 @@
+{
+  "entities": {
+    "User": {
+      "collectionName": "users",
+      "description": "Akun pengguna & hak akses (Owner, Admin, Vendor, Sales)",
+      "fields": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "email": { "type": "string" },
+        "role": { "type": "string" },
+        "vendorId": { "type": "string", "optional": true },
+        "phone": { "type": "string", "optional": true },
+        "status": { "type": "string" },
+        "createdAt": { "type": "string" }
+      }
+    },
+    "Project": {
+      "collectionName": "projects",
+      "description": "Data project / pesanan produksi, DP, harga, dan progress stage",
+      "fields": {
+        "id": { "type": "string" },
+        "projectName": { "type": "string" },
+        "quotationNo": { "type": "string" },
+        "salesOrderNo": { "type": "string" },
+        "customerId": { "type": "string" },
+        "customerName": { "type": "string" },
+        "vendorJahitId": { "type": "string", "optional": true },
+        "status": { "type": "string" },
+        "totalSellingPrice": { "type": "number" },
+        "paidDP": { "type": "number" },
+        "paidFinal": { "type": "number" },
+        "kanbanStageId": { "type": "string" },
+        "createdAt": { "type": "string" }
+      }
+    },
+    "Customer": {
+      "collectionName": "customers",
+      "description": "Master data kustomer / pelanggan",
+      "fields": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "company": { "type": "string" },
+        "phone": { "type": "string" },
+        "address": { "type": "string" }
+      }
+    },
+    "Vendor": {
+      "collectionName": "vendors",
+      "description": "Master data vendor jahit, sablon, bordir",
+      "fields": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "type": { "type": "string" },
+        "phone": { "type": "string" },
+        "address": { "type": "string" }
+      }
+    },
+    "SPK": {
+      "collectionName": "spks",
+      "description": "Surat Perintah Kerja (SPK) untuk vendor/penjahit",
+      "fields": {
+        "id": { "type": "string" },
+        "spkNo": { "type": "string" },
+        "projectId": { "type": "string" },
+        "vendorId": { "type": "string" },
+        "status": { "type": "string" },
+        "deadline": { "type": "string" }
+      }
+    },
+    "FinanceTransaction": {
+      "collectionName": "financeTransactions",
+      "description": "Tabel Transaksi Keuangan (Pemasukan, Pengeluaran, DP, Pelunasan, Operasional, Laporan HPP & Profit)",
+      "fields": {
+        "id": { "type": "string" },
+        "date": { "type": "string" },
+        "type": { "type": "string" },
+        "category": { "type": "string" },
+        "amount": { "type": "number" },
+        "description": { "type": "string" },
+        "projectId": { "type": "string", "optional": true }
+      }
+    },
+    "ProductMaster": {
+      "collectionName": "productsMaster",
+      "description": "Katalog Master Produk & perkiraan HPP dasar",
+      "fields": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "category": { "type": "string" },
+        "baseHPP": { "type": "number" },
+        "sellingPrice": { "type": "number" }
+      }
+    },
+    "BOMItem": {
+      "collectionName": "bomItems",
+      "description": "Bill of Materials (BOM) / Kebutuhan Bahan Baku per Project",
+      "fields": {
+        "id": { "type": "string" },
+        "projectId": { "type": "string" },
+        "materialName": { "type": "string" },
+        "qtyNeeded": { "type": "number" },
+        "unitPrice": { "type": "number" }
+      }
+    },
+    "Inventory": {
+      "collectionName": "inventory",
+      "description": "Data Inventaris Stok Kain / Bahan Baku",
+      "fields": {
+        "id": { "type": "string" },
+        "materialName": { "type": "string" },
+        "category": { "type": "string" },
+        "currentStock": { "type": "number" },
+        "unit": { "type": "string" }
+      }
+    },
+    "KanbanStage": {
+      "collectionName": "kanbanStages",
+      "description": "Tahapan Kanban Produksi (Default 7 Stage)",
+      "fields": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "order": { "type": "number" },
+        "color": { "type": "string" }
+      }
+    }
+  }
+}

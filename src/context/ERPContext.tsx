@@ -1,0 +1,1005 @@
+import React, { createContext, useContext, useState, useEffect } from 'react';
+import { 
+  collection, 
+  doc, 
+  onSnapshot, 
+  setDoc, 
+  updateDoc, 
+  deleteDoc, 
+  getDocs, 
+  writeBatch 
+} from 'firebase/firestore';
+import { db } from '../lib/firebase';
+import { 
+  Project, 
+  Customer, 
+  Vendor, 
+  ProductMaster, 
+  BOMItem, 
+  InventoryItem, 
+  SPK, 
+  FinanceTransaction, 
+  KanbanStage, 
+  UserRole, 
+  UserAccount,
+  ProjectProfitReport,
+  DesignAttachment
+} from '../types';
+import { generateSPKPDFDataUri, getSPKShareableUrl } from '../utils/spkPdf';
+import { compressBase64Image } from '../utils/imageCompressor';
+
+import { 
+  initialProjects, 
+  initialCustomers, 
+  initialVendors, 
+  initialProductsMaster, 
+  initialBOMItems, 
+  initialInventory, 
+  initialSPKs, 
+  initialFinanceTransactions, 
+  initialKanbanStages,
+  initialUsers
+} from '../initialData';
+
+interface ERPContextType {
+  projects: Project[];
+  customers: Customer[];
+  vendors: Vendor[];
+  productsMaster: ProductMaster[];
+  bomItems: BOMItem[];
+  inventory: InventoryItem[];
+  spks: SPK[];
+  financeTransactions: FinanceTransaction[];
+  kanbanStages: KanbanStage[];
+  users: UserAccount[];
+  currentUser: UserAccount | null;
+  setCurrentUser: (user: UserAccount | null) => void;
+  logoutUser: () => void;
+  userRole: UserRole;
+  setUserRole: (role: UserRole) => void;
+  activeVendorId: string;
+  setActiveVendorId: (id: string) => void;
+  searchQuery: string;
+  setSearchQuery: (query: string) => void;
+  isFirebaseOnline: boolean;
+  
+  // Account Management
+  addUserAccount: (acc: Omit<UserAccount, 'id' | 'createdAt'>) => Promise<UserAccount>;
+  updateUserAccount: (id: string, updates: Partial<UserAccount>) => Promise<void>;
+  deleteUserAccount: (id: string) => Promise<void>;
+  resetFirebaseData: () => Promise<void>;
+
+  // Design Upload Helper
+  uploadDriveFile: (fileName: string, base64Data: string, mimeType?: string) => Promise<DesignAttachment>;
+
+  // Project CRUD & Business logic
+  addProject: (newProj: Omit<Project, 'id' | 'createdAt' | 'updatedAt'>) => Project;
+  updateProject: (id: string, updates: Partial<Project>) => void;
+  deleteProject: (id: string) => void;
+  convertQuotationToSO: (projectId: string) => void;
+  
+  // Payments
+  recordDPPayment: (projectId: string, amount: number, account: 'Kas' | 'Bank BRI' | 'Bank BCA' | 'E-Wallet', date: string, notes?: string, attachmentUrl?: string) => void;
+  recordFinalPayment: (projectId: string, amount: number, account: 'Kas' | 'Bank BRI' | 'Bank BCA' | 'E-Wallet', date: string, notes?: string, attachmentUrl?: string) => void;
+
+  // SPK
+  createSPK: (spkData: Omit<SPK, 'id' | 'spkNo' | 'createdAt'>) => SPK;
+  updateSPKStatus: (spkId: string, status: 'Pending' | 'In Progress' | 'Completed') => void;
+  recordSPKPayment: (spkId: string, amount: number, account: 'Kas' | 'Bank BRI' | 'Bank BCA' | 'E-Wallet', date: string, notes?: string, attachmentUrl?: string) => void;
+
+  // CRM & Vendor
+  addCustomer: (cust: Omit<Customer, 'id' | 'createdAt'>) => Customer;
+  addVendor: (vendor: Omit<Vendor, 'id'>) => Vendor;
+
+  // BOM & Purchasing
+  addBOMItem: (item: Omit<BOMItem, 'id'>) => void;
+  deleteBOMItem: (id: string) => void;
+  markBOMPurchased: (id: string, actualPricePerUnit: number, supplier: string, attachmentUrl?: string) => void;
+  fulfillBOMFromStock: (id: string, customSupplier?: string) => void;
+
+  // Inventory
+  addInventoryMovement: (materialName: string, category: string, unit: string, type: 'IN' | 'OUT', qty: number, unitPrice: number, projectId?: string, projectName?: string, notes?: string) => void;
+
+  // Finance
+  addFinanceTransaction: (tx: Omit<FinanceTransaction, 'id'>) => void;
+
+  // Kanban Workflow
+  updateProjectKanbanStage: (projectId: string, stageId: string) => void;
+  addKanbanStage: (name: string, color: string) => void;
+  updateKanbanStage: (stageId: string, updates: Partial<KanbanStage>) => void;
+  deleteKanbanStage: (stageId: string) => void;
+  reorderKanbanStages: (newStagesOrder: KanbanStage[]) => Promise<void>;
+
+  // Profit Analysis Calculator
+  getProjectProfitReport: (projectId: string) => ProjectProfitReport;
+  getAllProjectsProfitReports: () => ProjectProfitReport[];
+}
+
+function sanitizeForFirestore<T>(data: T): T {
+  if (data === null || data === undefined) return data as unknown as T;
+  if (typeof data !== 'object') return data;
+  if (Array.isArray(data)) {
+    return data.map(item => sanitizeForFirestore(item)) as unknown as T;
+  }
+  const cleanObj: any = {};
+  for (const [key, value] of Object.entries(data)) {
+    if (value !== undefined) {
+      cleanObj[key] = sanitizeForFirestore(value);
+    }
+  }
+  return cleanObj;
+}
+
+const ERPContext = createContext<ERPContextType | undefined>(undefined);
+
+export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  // Clean old local storage cache as requested by user
+  useEffect(() => {
+    try {
+      const keys = Object.keys(localStorage);
+      keys.forEach(k => {
+        if (k.startsWith('SAVZ_ERP_DATA_V1_')) {
+          localStorage.removeItem(k);
+        }
+      });
+    } catch (e) {
+      console.error('Error clearing local storage cache', e);
+    }
+  }, []);
+
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [customers, setCustomers] = useState<Customer[]>([]);
+  const [vendors, setVendors] = useState<Vendor[]>([]);
+  const [productsMaster, setProductsMaster] = useState<ProductMaster[]>([]);
+  const [bomItems, setBomItems] = useState<BOMItem[]>([]);
+  const [inventory, setInventory] = useState<InventoryItem[]>([]);
+  const [spks, setSpks] = useState<SPK[]>([]);
+  const [financeTransactions, setFinanceTransactions] = useState<FinanceTransaction[]>([]);
+  const [kanbanStages, setKanbanStages] = useState<KanbanStage[]>([]);
+  const [users, setUsers] = useState<UserAccount[]>([]);
+
+  const [currentUser, setCurrentState] = useState<UserAccount | null>(() => {
+    try {
+      const saved = sessionStorage.getItem('SAVZ_ERP_CURRENT_USER');
+      if (saved) {
+        return JSON.parse(saved);
+      }
+    } catch (e) {
+      console.error('Error parsing session user', e);
+    }
+    return null; // Always require login when opening a new tab/shared link
+  });
+
+  const setCurrentUser = (user: UserAccount | null) => {
+    setCurrentState(user);
+    try {
+      if (user) {
+        sessionStorage.setItem('SAVZ_ERP_CURRENT_USER', JSON.stringify(user));
+      } else {
+        sessionStorage.removeItem('SAVZ_ERP_CURRENT_USER');
+      }
+    } catch (e) {
+      console.error('Error saving session user', e);
+    }
+  };
+
+  const [userRole, setUserRole] = useState<UserRole>('Owner');
+  const [activeVendorId, setActiveVendorId] = useState<string>('vendor-jahit-a');
+  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [isFirebaseOnline, setIsFirebaseOnline] = useState<boolean>(true);
+
+  const logoutUser = () => {
+    setCurrentUser(null);
+  };
+
+  // Keep userRole and activeVendorId in sync with currentUser
+  useEffect(() => {
+    if (currentUser) {
+      setUserRole(currentUser.role);
+      if (currentUser.vendorId) {
+        setActiveVendorId(currentUser.vendorId);
+      }
+    }
+  }, [currentUser]);
+
+  // Firebase Realtime Sync Effect
+  useEffect(() => {
+    let unsubscribes: (() => void)[] = [];
+
+    const setupCollectionSync = <T extends { id: string }>(
+      collName: string,
+      initialDataArray: T[],
+      setter: React.Dispatch<React.SetStateAction<T[]>>
+    ) => {
+      const collRef = collection(db, collName);
+      const unsub = onSnapshot(collRef, async (snapshot) => {
+        setIsFirebaseOnline(true);
+        if (snapshot.empty && initialDataArray.length > 0) {
+          // Seed collection in Firestore
+          try {
+            const batch = writeBatch(db);
+            initialDataArray.forEach((item) => {
+              const docRef = doc(db, collName, item.id);
+              batch.set(docRef, item);
+            });
+            await batch.commit();
+          } catch (e) {
+            console.error(`Error seeding ${collName} into Firestore:`, e);
+          }
+        } else {
+          const items: T[] = snapshot.docs.map(d => d.data() as T);
+          setter(items);
+        }
+      }, (err) => {
+        console.error(`Firestore snapshot error for ${collName}:`, err);
+        setIsFirebaseOnline(false);
+      });
+      unsubscribes.push(unsub);
+    };
+
+    setupCollectionSync('projects', initialProjects, setProjects);
+    setupCollectionSync('customers', initialCustomers, setCustomers);
+    setupCollectionSync('vendors', initialVendors, setVendors);
+    setupCollectionSync('productsMaster', initialProductsMaster, setProductsMaster);
+    setupCollectionSync('bomItems', initialBOMItems, setBomItems);
+    setupCollectionSync('inventory', initialInventory, setInventory);
+    setupCollectionSync('spks', initialSPKs, setSpks);
+    setupCollectionSync('financeTransactions', initialFinanceTransactions, setFinanceTransactions);
+    setupCollectionSync('kanbanStages', initialKanbanStages, setKanbanStages);
+    setupCollectionSync('users', initialUsers, setUsers);
+
+    return () => {
+      unsubscribes.forEach(u => u());
+    };
+  }, []);
+
+  // Reset & re-seed Firebase Database
+  const resetFirebaseData = async () => {
+    const collectionsToClear = [
+      'projects',
+      'customers',
+      'vendors',
+      'productsMaster',
+      'bomItems',
+      'inventory',
+      'spks',
+      'financeTransactions',
+    ];
+
+    // 1. Hard delete all production, financial, SPK, inventory, customer, and vendor collections
+    for (const colName of collectionsToClear) {
+      const snap = await getDocs(collection(db, colName));
+      if (!snap.empty) {
+        const batch = writeBatch(db);
+        snap.docs.forEach(d => batch.delete(d.ref));
+        await batch.commit();
+      }
+    }
+
+    // 2. Reset kanban stages to default 7 stages
+    const snapKanban = await getDocs(collection(db, 'kanbanStages'));
+    const batchKanban = writeBatch(db);
+    snapKanban.docs.forEach(d => batchKanban.delete(d.ref));
+    initialKanbanStages.forEach((stg) => {
+      batchKanban.set(doc(db, 'kanbanStages', stg.id), stg);
+    });
+    await batchKanban.commit();
+
+    // 3. Reset users collection to ONLY 1 Owner account
+    const soleOwnerUser: UserAccount = {
+      id: 'user-owner-1',
+      name: 'Owner SAVZ.OFC',
+      email: 'savz.ofc@gmail.com',
+      password: 'admin',
+      role: 'Owner',
+      phone: '08123456789',
+      status: 'Active',
+      createdAt: new Date().toISOString().split('T')[0],
+    };
+
+    const snapUsers = await getDocs(collection(db, 'users'));
+    const batchUsers = writeBatch(db);
+    snapUsers.docs.forEach(d => batchUsers.delete(d.ref));
+    batchUsers.set(doc(db, 'users', soleOwnerUser.id), soleOwnerUser);
+    await batchUsers.commit();
+
+    // 4. Reset local active state immediately to 0 items
+    setProjects([]);
+    setCustomers([]);
+    setVendors([]);
+    setProductsMaster([]);
+    setBomItems([]);
+    setInventory([]);
+    setSpks([]);
+    setFinanceTransactions([]);
+    setCurrentUser(soleOwnerUser);
+    setUserRole('Owner');
+    setActiveVendorId('');
+  };
+
+  // Direct Attachment Upload Helper
+  const processAttachmentsForStorage = async (attachments?: DesignAttachment[]): Promise<DesignAttachment[]> => {
+    if (!attachments || attachments.length === 0) return [];
+    const processed = await Promise.all(
+      attachments.map(async (att) => {
+        if (att.fileUrl && att.fileUrl.startsWith('data:image')) {
+          const compressed = await compressBase64Image(att.fileUrl, 1200, 1200, 0.7);
+          return { ...att, fileUrl: compressed };
+        }
+        return att;
+      })
+    );
+    return processed;
+  };
+
+  const uploadDriveFile = async (fileName: string, base64Data: string, mimeType?: string): Promise<DesignAttachment> => {
+    let compressedUrl = base64Data;
+    if (base64Data && base64Data.startsWith('data:image')) {
+      compressedUrl = await compressBase64Image(base64Data, 1200, 1200, 0.7);
+    }
+    return {
+      id: 'att-' + Date.now(),
+      type: 'PNG_FINAL',
+      fileName,
+      fileUrl: compressedUrl,
+      uploadedAt: new Date().toLocaleString('id-ID'),
+    };
+  };
+
+  // User Accounts CRUD in Firestore
+  const addUserAccount = async (accData: Omit<UserAccount, 'id' | 'createdAt'>): Promise<UserAccount> => {
+    const id = 'user-' + Date.now();
+    const newAcc: UserAccount = {
+      ...accData,
+      id,
+      createdAt: new Date().toISOString().split('T')[0],
+    };
+    await setDoc(doc(db, 'users', id), sanitizeForFirestore(newAcc));
+    return newAcc;
+  };
+
+  const updateUserAccount = async (id: string, updates: Partial<UserAccount>) => {
+    await updateDoc(doc(db, 'users', id), sanitizeForFirestore(updates));
+  };
+
+  const deleteUserAccount = async (id: string) => {
+    await deleteDoc(doc(db, 'users', id));
+  };
+
+  // Project CRUD with Firestore
+  const addProject = (data: Omit<Project, 'id' | 'createdAt' | 'updatedAt'>): Project => {
+    const id = 'proj-' + Date.now();
+    const now = new Date().toISOString();
+    const newProj: Project = {
+      ...data,
+      id,
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    (async () => {
+      try {
+        let cleanProj = { ...newProj };
+        if (cleanProj.attachments && cleanProj.attachments.length > 0) {
+          cleanProj.attachments = await processAttachmentsForStorage(cleanProj.attachments);
+        }
+        await setDoc(doc(db, 'projects', id), sanitizeForFirestore(cleanProj));
+      } catch (e) {
+        console.error('Firestore addProject error:', e);
+      }
+    })();
+
+    if (data.customerId) {
+      const cust = customers.find(c => c.id === data.customerId);
+      if (cust) {
+        updateDoc(doc(db, 'customers', data.customerId), sanitizeForFirestore({
+          totalOrders: (cust as any).totalOrders ? (cust as any).totalOrders + 1 : 1,
+          totalSpent: (cust as any).totalSpent ? (cust as any).totalSpent + data.totalSellingPrice : data.totalSellingPrice
+        })).catch(e => console.error('Firestore customer update error:', e));
+      }
+    }
+
+    return newProj;
+  };
+
+  const updateProject = (id: string, updates: Partial<Project>) => {
+    (async () => {
+      try {
+        let cleanUpdates = { ...updates, updatedAt: new Date().toISOString() };
+        if (cleanUpdates.attachments && cleanUpdates.attachments.length > 0) {
+          cleanUpdates.attachments = await processAttachmentsForStorage(cleanUpdates.attachments);
+        }
+        await updateDoc(doc(db, 'projects', id), sanitizeForFirestore(cleanUpdates));
+      } catch (e) {
+        console.error('Firestore updateProject error:', e);
+      }
+    })();
+  };
+
+  const deleteProject = (id: string) => {
+    deleteDoc(doc(db, 'projects', id));
+    bomItems.filter(b => b.projectId === id).forEach(b => deleteDoc(doc(db, 'bomItems', b.id)));
+    spks.filter(s => s.projectId === id).forEach(s => deleteDoc(doc(db, 'spks', s.id)));
+    financeTransactions.filter(f => f.projectId === id).forEach(f => deleteDoc(doc(db, 'financeTransactions', f.id)));
+  };
+
+  const convertQuotationToSO = (projectId: string) => {
+    const soNumber = 'SO/' + new Date().getFullYear() + '/' + String(new Date().getMonth() + 1).padStart(2, '0') + '/' + String(Math.floor(100 + Math.random() * 900));
+    updateProject(projectId, {
+      salesOrderNo: soNumber,
+      status: 'Deal',
+      kanbanStageId: 'stage-backlog'
+    });
+  };
+
+  // Payments
+  const recordDPPayment = (projectId: string, amount: number, account: 'Kas' | 'Bank BRI' | 'Bank BCA' | 'E-Wallet', date: string, notes?: string, attachmentUrl?: string) => {
+    const proj = projects.find(p => p.id === projectId);
+    if (!proj) return;
+
+    const dpInvNo = 'INV-DP/' + new Date().getFullYear() + '/' + String(new Date().getMonth() + 1).padStart(2, '0') + '/' + String(Math.floor(100 + Math.random() * 900));
+    
+    updateProject(projectId, {
+      paidDP: (proj.paidDP || 0) + amount,
+      dpInvoiceNo: proj.dpInvoiceNo || dpInvNo,
+      dpInvoiceDate: date,
+      status: 'Invoice DP',
+      kanbanStageId: proj.kanbanStageId === 'stage-backlog' ? 'stage-material' : proj.kanbanStageId
+    });
+
+    addFinanceTransaction({
+      date,
+      projectId,
+      projectName: proj.projectName,
+      type: 'INCOME_DP',
+      category: 'DP Customer',
+      amount,
+      account,
+      notes: notes || `Pembayaran DP Customer (${proj.projectName})`,
+      paymentStatus: 'Lunas',
+      attachmentUrl,
+    });
+  };
+
+  const recordFinalPayment = (projectId: string, amount: number, account: 'Kas' | 'Bank BRI' | 'Bank BCA' | 'E-Wallet', date: string, notes?: string, attachmentUrl?: string) => {
+    const proj = projects.find(p => p.id === projectId);
+    if (!proj) return;
+
+    const finalInvNo = 'INV-FULL/' + new Date().getFullYear() + '/' + String(new Date().getMonth() + 1).padStart(2, '0') + '/' + String(Math.floor(100 + Math.random() * 900));
+
+    updateProject(projectId, {
+      paidFinal: (proj.paidFinal || 0) + amount,
+      finalInvoiceNo: proj.finalInvoiceNo || finalInvNo,
+      finalInvoiceDate: date,
+      status: 'Closed',
+    });
+
+    addFinanceTransaction({
+      date,
+      projectId,
+      projectName: proj.projectName,
+      type: 'INCOME_PELUNASAN',
+      category: 'Pelunasan Customer',
+      amount,
+      account,
+      notes: notes || `Pembayaran Pelunasan Customer (${proj.projectName})`,
+      paymentStatus: 'Lunas',
+      attachmentUrl,
+    });
+  };
+
+  // SPK Creation
+  const createSPK = (data: Omit<SPK, 'id' | 'spkNo' | 'createdAt'>): SPK => {
+    const id = 'spk-' + Date.now();
+    const spkNo = 'SPK/' + new Date().getFullYear() + '/' + String(new Date().getMonth() + 1).padStart(2, '0') + '/' + String(Math.floor(100 + Math.random() * 900));
+    const now = new Date().toISOString();
+
+    let tempSPK: SPK = {
+      ...data,
+      id,
+      spkNo,
+      createdAt: now,
+    };
+
+    // Auto-generate PDF link
+    try {
+      if (!tempSPK.pdfUrl) {
+        tempSPK.pdfUrl = getSPKShareableUrl(tempSPK);
+      }
+    } catch (e) {
+      console.warn('PDF URL generation error on createSPK:', e);
+    }
+
+    (async () => {
+      try {
+        let firestoreSPK = { ...tempSPK };
+        delete firestoreSPK.pdfDataUri; // Do not store heavy PDF base64 string in Firestore
+        if (firestoreSPK.attachments && firestoreSPK.attachments.length > 0) {
+          firestoreSPK.attachments = await processAttachmentsForStorage(firestoreSPK.attachments);
+        }
+        await setDoc(doc(db, 'spks', id), sanitizeForFirestore(firestoreSPK));
+      } catch (e) {
+        console.error('Firestore createSPK error:', e);
+      }
+    })();
+
+    if (data.vendorType === 'Jahit') {
+      updateProject(data.projectId, { vendorJahitId: data.vendorId });
+    } else if (data.vendorType === 'Bordir') {
+      updateProject(data.projectId, { vendorBordirId: data.vendorId });
+    }
+
+    return tempSPK;
+  };
+
+  const updateSPKStatus = (spkId: string, status: 'Pending' | 'In Progress' | 'Completed') => {
+    updateDoc(doc(db, 'spks', spkId), sanitizeForFirestore({ status }));
+
+    if (status === 'Completed') {
+      const currentSPK = spks.find(s => s.id === spkId);
+      if (currentSPK) {
+        const projSPKs = spks.filter(s => s.projectId === currentSPK.projectId);
+        // Check if ALL SPKs for this project are now Completed (or this is the last one being completed)
+        const allCompleted = projSPKs.every(s => s.id === spkId || s.status === 'Completed');
+        if (allCompleted) {
+          updateProject(currentSPK.projectId, { kanbanStageId: 'stage-done', status: 'Closed' });
+        }
+      }
+    }
+  };
+
+  const recordSPKPayment = (
+    spkId: string,
+    amount: number,
+    account: 'Kas' | 'Bank BRI' | 'Bank BCA' | 'E-Wallet',
+    date: string,
+    notes?: string,
+    attachmentUrl?: string
+  ) => {
+    const targetSPK = spks.find(s => s.id === spkId);
+    if (!targetSPK) return;
+
+    const currentPaid = targetSPK.paidAmount || 0;
+    const newPaidAmount = currentPaid + amount;
+    const totalBudget = targetSPK.totalBudget || 0;
+
+    let newPaymentStatus: 'Belum Dibayar' | 'DP / Sebagian' | 'Lunas' = 'Belum Dibayar';
+    if (newPaidAmount >= totalBudget && totalBudget > 0) {
+      newPaymentStatus = 'Lunas';
+    } else if (newPaidAmount > 0) {
+      newPaymentStatus = 'DP / Sebagian';
+    }
+
+    updateDoc(doc(db, 'spks', spkId), sanitizeForFirestore({
+      paidAmount: newPaidAmount,
+      paymentStatus: newPaymentStatus
+    }));
+
+    let expenseType: FinanceTransaction['type'] = 'EXPENSE_VENDOR_JAHIT';
+    if (targetSPK.vendorType === 'Bordir') expenseType = 'EXPENSE_VENDOR_BORDIR';
+    else if (targetSPK.vendorType === 'Sablon' || targetSPK.vendorType === 'Lainnya') expenseType = 'EXPENSE_SABLON';
+
+    addFinanceTransaction({
+      date: date || new Date().toISOString().split('T')[0],
+      projectId: targetSPK.projectId,
+      projectName: targetSPK.projectName,
+      type: expenseType,
+      category: 'Upah Vendor',
+      amount,
+      account,
+      notes: notes || `Pembayaran Ongkos Vendor SPK ${targetSPK.spkNo} (${targetSPK.vendorName})`,
+      paymentStatus: 'Lunas',
+      attachmentUrl,
+    });
+  };
+
+  // CRM & Vendor
+  const addCustomer = (cust: Omit<Customer, 'id' | 'createdAt'>): Customer => {
+    const id = 'cust-' + Date.now();
+    const newCust: Customer = {
+      ...cust,
+      id,
+      createdAt: new Date().toISOString(),
+    };
+    setDoc(doc(db, 'customers', id), sanitizeForFirestore(newCust));
+    return newCust;
+  };
+
+  const addVendor = (vendor: Omit<Vendor, 'id'>): Vendor => {
+    const id = 'vendor-' + Date.now();
+    const newVendor: Vendor = { ...vendor, id };
+    setDoc(doc(db, 'vendors', id), sanitizeForFirestore(newVendor));
+    return newVendor;
+  };
+
+  // BOM & Purchasing
+  const addBOMItem = (item: Omit<BOMItem, 'id'>) => {
+    const id = 'bom-' + Date.now();
+    const newBOM: BOMItem = {
+      ...item,
+      id,
+    };
+    setDoc(doc(db, 'bomItems', id), sanitizeForFirestore(newBOM));
+  };
+
+  const deleteBOMItem = (id: string) => {
+    deleteDoc(doc(db, 'bomItems', id));
+  };
+
+  const markBOMPurchased = (id: string, actualPricePerUnit: number, supplier: string, attachmentUrl?: string) => {
+    const target = bomItems.find(b => b.id === id);
+    if (!target) return;
+
+    const actualTotalCost = actualPricePerUnit * target.qty;
+    const dateNow = new Date().toISOString().split('T')[0];
+
+    updateDoc(doc(db, 'bomItems', id), sanitizeForFirestore({
+      actualUnitPrice: actualPricePerUnit,
+      actualTotalCost,
+      supplier,
+      source: 'PEMBELIAN_SUPPLIER',
+      purchased: true,
+      purchaseDate: dateNow,
+    }));
+
+    addFinanceTransaction({
+      date: dateNow,
+      projectId: target.projectId,
+      projectName: target.projectName,
+      type: 'EXPENSE_MATERIAL',
+      category: 'Pembelian Material',
+      amount: actualTotalCost,
+      account: 'Bank BCA',
+      notes: `Pembelian Material (BOM): ${target.materialName} (${target.qty} ${target.unit})`,
+      paymentStatus: 'Lunas',
+      attachmentUrl,
+    });
+
+    addInventoryMovement(
+      target.materialName,
+      target.category,
+      target.unit,
+      'IN',
+      target.qty,
+      actualPricePerUnit,
+      target.projectId,
+      target.projectName,
+      `Pembelian BOM untuk ${target.projectName}`
+    );
+  };
+
+  const fulfillBOMFromStock = (id: string, customSupplier?: string) => {
+    const target = bomItems.find(b => b.id === id);
+    if (!target) return;
+
+    // Find inventory item
+    const invItem = inventory.find(
+      i => i.materialName.toLowerCase().trim() === target.materialName.toLowerCase().trim()
+    );
+
+    const pricePerUnit = invItem ? invItem.avgUnitPrice : target.estimatedUnitPrice;
+    const actualTotalCost = pricePerUnit * target.qty;
+    const dateNow = new Date().toISOString().split('T')[0];
+
+    updateDoc(doc(db, 'bomItems', id), sanitizeForFirestore({
+      actualUnitPrice: pricePerUnit,
+      actualTotalCost,
+      supplier: customSupplier || 'Stok Internal Gudang',
+      source: 'STOK_GUDANG',
+      purchased: true,
+      purchaseDate: dateNow,
+    }));
+
+    // Record OUT movement from inventory
+    addInventoryMovement(
+      target.materialName,
+      target.category,
+      target.unit,
+      'OUT',
+      target.qty,
+      pricePerUnit,
+      target.projectId,
+      target.projectName,
+      `Pengambilan Stok Internal Gudang untuk BOM Project: ${target.projectName}`
+    );
+
+    // Record expense for HPP calculation with account 'Stok Gudang (Aset)' (doesn't reduce cash balance)
+    addFinanceTransaction({
+      date: dateNow,
+      projectId: target.projectId,
+      projectName: target.projectName,
+      type: 'EXPENSE_MATERIAL',
+      category: 'Pembelian Material',
+      amount: actualTotalCost,
+      account: 'Stok Gudang (Aset)',
+      notes: `Alokasi Stok Internal Gudang: ${target.materialName} (${target.qty} ${target.unit})`,
+      paymentStatus: 'Lunas',
+    });
+  };
+
+  // Inventory Management
+  const addInventoryMovement = (
+    materialName: string,
+    category: string,
+    unit: string,
+    type: 'IN' | 'OUT',
+    qty: number,
+    unitPrice: number,
+    projectId?: string,
+    projectName?: string,
+    notes?: string
+  ) => {
+    const date = new Date().toISOString().split('T')[0];
+    const movement = {
+      id: 'mov-' + Date.now(),
+      date,
+      type,
+      qty,
+      unitPrice,
+      projectId,
+      projectName,
+      notes: notes || (type === 'IN' ? 'Stok Masuk' : 'Stok Keluar'),
+    };
+
+    const existingIndex = inventory.findIndex(
+      i => i.materialName.toLowerCase() === materialName.toLowerCase()
+    );
+
+    if (existingIndex >= 0) {
+      const item = inventory[existingIndex];
+      const newStock = type === 'IN' ? item.currentStock + qty : Math.max(0, item.currentStock - qty);
+      let newAvgPrice = item.avgUnitPrice;
+      if (type === 'IN' && newStock > 0) {
+        newAvgPrice = ((item.currentStock * item.avgUnitPrice) + (qty * unitPrice)) / newStock;
+      }
+
+      updateDoc(doc(db, 'inventory', item.id), sanitizeForFirestore({
+        currentStock: newStock,
+        avgUnitPrice: Math.round(newAvgPrice),
+        totalStockValue: Math.round(newStock * newAvgPrice),
+        history: [movement, ...(item.history || [])]
+      }));
+    } else {
+      const id = 'inv-' + Date.now();
+      const newItem: InventoryItem = {
+        id,
+        materialName,
+        category,
+        unit,
+        currentStock: type === 'IN' ? qty : 0,
+        avgUnitPrice: unitPrice,
+        totalStockValue: type === 'IN' ? qty * unitPrice : 0,
+        history: [movement],
+      };
+      setDoc(doc(db, 'inventory', id), sanitizeForFirestore(newItem));
+    }
+  };
+
+  // Finance
+  const addFinanceTransaction = (tx: Omit<FinanceTransaction, 'id'>) => {
+    const id = 'tx-' + Date.now();
+    const newTx: FinanceTransaction = { ...tx, id };
+    setDoc(doc(db, 'financeTransactions', id), sanitizeForFirestore(newTx));
+  };
+
+  // Kanban Workflow
+  const updateProjectKanbanStage = (projectId: string, stageId: string) => {
+    if (stageId === 'stage-done') {
+      updateProject(projectId, { kanbanStageId: stageId, status: 'Closed' });
+      const projSPKs = spks.filter(s => s.projectId === projectId);
+      projSPKs.forEach(s => {
+        if (s.status !== 'Completed') {
+          updateSPKStatus(s.id, 'Completed');
+        }
+      });
+    } else {
+      updateProject(projectId, { kanbanStageId: stageId });
+    }
+  };
+
+  const addKanbanStage = (name: string, color: string) => {
+    const id = 'stage-' + Date.now();
+    const newStage: KanbanStage = {
+      id,
+      name,
+      color,
+      order: kanbanStages.length + 1,
+    };
+    setDoc(doc(db, 'kanbanStages', id), sanitizeForFirestore(newStage));
+  };
+
+  const updateKanbanStage = (stageId: string, updates: Partial<KanbanStage>) => {
+    const stageRef = doc(db, 'kanbanStages', stageId);
+    updateDoc(stageRef, sanitizeForFirestore(updates));
+  };
+
+  const deleteKanbanStage = (stageId: string) => {
+    deleteDoc(doc(db, 'kanbanStages', stageId));
+  };
+
+  const reorderKanbanStages = async (newStagesOrder: KanbanStage[]) => {
+    const batch = writeBatch(db);
+    newStagesOrder.forEach((stg, idx) => {
+      const ref = doc(db, 'kanbanStages', stg.id);
+      batch.update(ref, { order: idx + 1 });
+    });
+    await batch.commit();
+  };
+
+  // Profit Analysis Calculator
+  const getProjectProfitReport = (projectId: string): ProjectProfitReport => {
+    const proj = projects.find(p => p.id === projectId);
+    if (!proj) {
+      return {
+        projectId: '',
+        projectName: 'Unknown Project',
+        customerName: '-',
+        sellingPrice: 0,
+        costMaterial: 0,
+        costLabor: 0,
+        costOverhead: 0,
+        totalActualHPP: 0,
+        actualProfit: 0,
+        marginPercent: 0,
+        status: 'Break Even',
+        paidIncome: 0,
+        outstandingIncome: 0,
+      };
+    }
+
+    const projTransactions = financeTransactions.filter(f => f.projectId === projectId);
+    const projSPKs = spks.filter(s => s.projectId === projectId);
+    const projBOMs = bomItems.filter(b => b.projectId === projectId);
+
+    // 1. BBB (Material Cost): max between direct material transactions and BOM items total
+    const txMaterialCost = projTransactions
+      .filter(t => t.type === 'EXPENSE_MATERIAL')
+      .reduce((sum, t) => sum + t.amount, 0);
+
+    const bomMaterialCost = projBOMs.reduce((sum, b) => {
+      const unitPrice = b.purchased ? (b.actualUnitPrice || b.estimatedUnitPrice) : b.estimatedUnitPrice;
+      return sum + (b.purchased ? (b.actualTotalCost || (b.qty * unitPrice)) : (b.qty * unitPrice));
+    }, 0);
+
+    let costMaterial = Math.max(txMaterialCost, bomMaterialCost);
+
+    // 2. BTKL (Labor / Vendor Cost): max between vendor transactions and SPK budgets
+    const costLaborFromTx = projTransactions
+      .filter(t => t.type === 'EXPENSE_VENDOR_JAHIT' || t.type === 'EXPENSE_VENDOR_BORDIR' || t.type === 'EXPENSE_SABLON')
+      .reduce((sum, t) => sum + t.amount, 0);
+
+    const spkVendorBudgets = projSPKs.reduce((sum, s) => {
+      if (s.totalBudget && s.totalBudget > 0) return sum + s.totalBudget;
+      if (s.ratePerPcs && s.items) {
+        const totalQty = s.items.reduce((qSum, item) => qSum + item.qty, 0);
+        return sum + (s.ratePerPcs * totalQty);
+      }
+      return sum;
+    }, 0);
+
+    let costLabor = Math.max(spkVendorBudgets, costLaborFromTx);
+
+    // 3. BOP (Overhead Cost)
+    const costOverhead = projTransactions
+      .filter(t => t.type === 'EXPENSE_PACKAGING' || t.type === 'EXPENSE_ONGKIR' || t.type === 'EXPENSE_OPERATIONAL')
+      .reduce((sum, t) => sum + t.amount, 0);
+
+    // Total Selling Price
+    const sellingPrice = proj.totalSellingPrice || proj.items?.reduce((s, i) => s + (i.totalPrice || (i.qty * i.unitPrice)), 0) || 0;
+
+    // Fallback: If no BOM items, SPKs, or transactions exist yet for a new project with items, estimate HPP dynamically
+    if (costMaterial === 0 && proj.items && proj.items.length > 0) {
+      costMaterial = Math.round(sellingPrice * 0.45);
+    }
+    if (costLabor === 0 && proj.items && proj.items.length > 0) {
+      costLabor = Math.round(sellingPrice * 0.20);
+    }
+
+    const totalActualHPP = costMaterial + costLabor + costOverhead;
+    const actualProfit = sellingPrice - totalActualHPP;
+    const marginPercent = sellingPrice > 0 ? Math.round((actualProfit / sellingPrice) * 100) : 0;
+
+    let status: 'Untung' | 'Break Even' | 'Boncos' = 'Break Even';
+    if (actualProfit > 0) status = 'Untung';
+    else if (actualProfit < 0) status = 'Boncos';
+
+    const paidIncome = (proj.paidDP || 0) + (proj.paidFinal || 0);
+    const outstandingIncome = Math.max(0, sellingPrice - paidIncome);
+
+    return {
+      projectId: proj.id,
+      projectName: proj.projectName,
+      customerName: proj.customerName,
+      sellingPrice,
+      costMaterial,
+      costLabor,
+      costOverhead,
+      totalActualHPP,
+      actualProfit,
+      marginPercent,
+      status,
+      paidIncome,
+      outstandingIncome,
+    };
+  };
+
+  const getAllProjectsProfitReports = (): ProjectProfitReport[] => {
+    return projects.map(p => getProjectProfitReport(p.id));
+  };
+
+  return (
+    <ERPContext.Provider
+      value={{
+        projects,
+        customers,
+        vendors,
+        productsMaster,
+        bomItems,
+        inventory,
+        spks,
+        financeTransactions,
+        kanbanStages: [...kanbanStages].sort((a, b) => (a.order || 0) - (b.order || 0)),
+        users,
+        currentUser,
+        setCurrentUser,
+        logoutUser,
+        userRole,
+        setUserRole,
+        activeVendorId,
+        setActiveVendorId,
+        searchQuery,
+        setSearchQuery,
+        isFirebaseOnline,
+
+        addUserAccount,
+        updateUserAccount,
+        deleteUserAccount,
+        resetFirebaseData,
+
+        uploadDriveFile,
+
+        addProject,
+        updateProject,
+        deleteProject,
+        convertQuotationToSO,
+        recordDPPayment,
+        recordFinalPayment,
+
+        createSPK,
+        updateSPKStatus,
+        recordSPKPayment,
+
+        addCustomer,
+        addVendor,
+
+        addBOMItem,
+        deleteBOMItem,
+        markBOMPurchased,
+        fulfillBOMFromStock,
+
+        addInventoryMovement,
+
+        addFinanceTransaction,
+
+        updateProjectKanbanStage,
+        addKanbanStage,
+        updateKanbanStage,
+        deleteKanbanStage,
+        reorderKanbanStages,
+
+        getProjectProfitReport,
+        getAllProjectsProfitReports,
+      }}
+    >
+      {children}
+    </ERPContext.Provider>
+  );
+};
+
+export const useERP = () => {
+  const context = useContext(ERPContext);
+  if (!context) {
+    throw new Error('useERP must be used within an ERPProvider');
+  }
+  return context;
+};

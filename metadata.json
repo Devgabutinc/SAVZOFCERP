@@ -1,0 +1,6 @@
+{
+  "name": "SAVZ.OFC ERP",
+  "description": "Sistem Operasi Bisnis (ERP) Konveksi Make To Order SAVZ.OFC terintegrasi Google Sheets dan Drive",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,1298 @@
+import React, { useState } from 'react';
+import { useERP } from '../context/ERPContext';
+import { Project, QuotationItem, DesignAttachment } from '../types';
+import { 
+  FileText, 
+  Plus, 
+  Trash2, 
+  Upload, 
+  Printer, 
+  CheckCircle, 
+  ArrowRight, 
+  X,
+  Image as ImageIcon,
+  Ruler,
+  RefreshCw,
+  Edit3,
+  Eye,
+  Check
+} from 'lucide-react';
+import { jsPDF } from 'jspdf';
+
+const STANDARD_SIZES = ['S', 'M', 'L', 'XL', 'XXL', '3XL', '4XL', '5XL'];
+
+export const QuotationModule: React.FC<{ onNavigateToSO?: () => void }> = ({ onNavigateToSO }) => {
+  const { 
+    projects, 
+    customers, 
+    addProject, 
+    updateProject,
+    convertQuotationToSO, 
+    uploadDriveFile,
+    deleteProject 
+  } = useERP();
+
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [editingProjectId, setEditingProjectId] = useState<string | null>(null);
+  const [previewImage, setPreviewImage] = useState<string | null>(null);
+
+  // Form State
+  const [projectName, setProjectName] = useState('');
+  const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
+  const [customerId, setCustomerId] = useState('');
+  const [customerName, setCustomerName] = useState('');
+  const [companyName, setCompanyName] = useState('');
+  const [customerPhone, setCustomerPhone] = useState('');
+  const [customerEmail, setCustomerEmail] = useState('');
+  const [address, setAddress] = useState('');
+  const [npwp, setNpwp] = useState('');
+  const [reference, setReference] = useState('WhatsApp Business');
+  const [salesRep, setSalesRep] = useState('Admin SAVZ');
+  const [deadline, setDeadline] = useState('');
+
+  // Line items
+  const [items, setItems] = useState<QuotationItem[]>([
+    {
+      id: 'item-' + Date.now(),
+      productName: 'Wearpack Mekanik / Safety',
+      material: 'American Drill 1919',
+      sizes: { 'S': 5, 'M': 10, 'L': 20, 'XL': 10, 'XXL': 5 },
+      qty: 50,
+      sablonType: 'Tanpa Sablon',
+      embroideryType: 'Bordir Komputer Dada',
+      unitPrice: 175000,
+      totalPrice: 8750000,
+    }
+  ]);
+
+  // Attachments
+  const [attachments, setAttachments] = useState<DesignAttachment[]>([]);
+  const [isUploading, setIsUploading] = useState(false);
+  const [customSizeInput, setCustomSizeInput] = useState<{ [itemId: string]: string }>({});
+
+  const resetForm = () => {
+    setEditingProjectId(null);
+    setProjectName('');
+    setDate(new Date().toISOString().split('T')[0]);
+    setCustomerId('');
+    setCustomerName('');
+    setCompanyName('');
+    setCustomerPhone('');
+    setCustomerEmail('');
+    setAddress('');
+    setNpwp('');
+    setReference('WhatsApp Business');
+    setSalesRep('Admin SAVZ');
+    setDeadline('');
+    setItems([
+      {
+        id: 'item-' + Date.now(),
+        productName: 'Wearpack Mekanik / Safety',
+        material: 'American Drill 1919',
+        sizes: { 'S': 5, 'M': 10, 'L': 20, 'XL': 10, 'XXL': 5 },
+        qty: 50,
+        sablonType: 'Tanpa Sablon',
+        embroideryType: 'Bordir Komputer Dada',
+        unitPrice: 175000,
+        totalPrice: 8750000,
+      }
+    ]);
+    setAttachments([]);
+  };
+
+  const handleOpenCreateModal = () => {
+    resetForm();
+    setIsModalOpen(true);
+  };
+
+  const handleOpenEditModal = (proj: Project) => {
+    setEditingProjectId(proj.id);
+    setProjectName(proj.projectName);
+    setDate(proj.date || new Date().toISOString().split('T')[0]);
+    setCustomerId(proj.customerId || '');
+    setCustomerName(proj.customerName || '');
+    setCompanyName(proj.companyName || '');
+    setCustomerPhone(proj.customerPhone || '');
+    setCustomerEmail(proj.customerEmail || '');
+    setAddress(proj.address || '');
+    setNpwp(proj.npwp || '');
+    setReference(proj.reference || 'WhatsApp Business');
+    setSalesRep(proj.salesRep || 'Admin SAVZ');
+    setDeadline(proj.deadline || '');
+    setItems(proj.items || []);
+    setAttachments(proj.attachments || []);
+    setIsModalOpen(true);
+  };
+
+  // Auto fill customer details
+  const handleSelectCustomer = (id: string) => {
+    setCustomerId(id);
+    const found = customers.find(c => c.id === id);
+    if (found) {
+      setCustomerName(found.name);
+      setCompanyName(found.company);
+      setCustomerPhone(found.phone);
+      setCustomerEmail(found.email || '');
+      setAddress(found.address);
+      setNpwp(found.npwp || '');
+      setReference(found.reference);
+    }
+  };
+
+  const handleAddItem = () => {
+    setItems(prev => [
+      ...prev,
+      {
+        id: 'item-' + Date.now(),
+        productName: 'Kaos Komunitas',
+        material: 'Cotton Combed 30s',
+        sizes: { 'M': 10, 'L': 20, 'XL': 10 },
+        qty: 40,
+        sablonType: 'Sablon DTF',
+        embroideryType: 'Tanpa Bordir',
+        unitPrice: 65000,
+        totalPrice: 2600000,
+      }
+    ]);
+  };
+
+  const handleRemoveItem = (id: string) => {
+    setItems(prev => prev.filter(i => i.id !== id));
+  };
+
+  const handleUpdateItem = (id: string, updates: Partial<QuotationItem>) => {
+    setItems(prev => prev.map(item => {
+      if (item.id === id) {
+        const updated = { ...item, ...updates };
+        if (updates.qty !== undefined || updates.unitPrice !== undefined) {
+          updated.totalPrice = updated.qty * updated.unitPrice;
+        }
+        return updated;
+      }
+      return item;
+    }));
+  };
+
+  // Handle Quick Size Updates
+  const handleSizeQtyChange = (itemId: string, sizeLabel: string, newQty: number) => {
+    setItems(prev => prev.map(item => {
+      if (item.id !== itemId) return item;
+
+      const updatedSizes = { ...item.sizes };
+      if (newQty > 0) {
+        updatedSizes[sizeLabel] = newQty;
+      } else {
+        delete updatedSizes[sizeLabel];
+      }
+
+      // Auto recalculate total quantity from all size breakdown
+      const totalQty = Object.values(updatedSizes).reduce<number>((sum, val) => sum + Number(val || 0), 0);
+      const finalQty = totalQty > 0 ? totalQty : item.qty;
+
+      return {
+        ...item,
+        sizes: updatedSizes,
+        qty: finalQty,
+        totalPrice: finalQty * item.unitPrice
+      };
+    }));
+  };
+
+  const handleAddCustomSize = (itemId: string, customText?: string) => {
+    const rawInput = (customText !== undefined ? customText : customSizeInput[itemId]) || '';
+    if (!rawInput.trim()) return;
+
+    const sizeTokens = rawInput
+      .split(/[,;\n]+/)
+      .map(s => s.trim().toUpperCase())
+      .filter(Boolean);
+
+    if (sizeTokens.length === 0) return;
+
+    setItems(prev => prev.map(item => {
+      if (item.id !== itemId) return item;
+
+      const updatedSizes = { ...item.sizes };
+      sizeTokens.forEach(sz => {
+        if (updatedSizes[sz] === undefined || updatedSizes[sz] === 0) {
+          updatedSizes[sz] = 10;
+        }
+      });
+
+      const totalQty = Object.values(updatedSizes).reduce<number>((sum, val) => sum + Number(val || 0), 0);
+      const finalQty = totalQty > 0 ? totalQty : item.qty;
+
+      return {
+        ...item,
+        sizes: updatedSizes,
+        qty: finalQty,
+        totalPrice: finalQty * item.unitPrice
+      };
+    }));
+
+    setCustomSizeInput(prev => ({ ...prev, [itemId]: '' }));
+  };
+
+  // Handle File Upload
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>, type: 'PNG_FINAL' | 'LOGO_SATUAN') => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setIsUploading(true);
+    const reader = new FileReader();
+    reader.onload = async () => {
+      const base64Data = reader.result as string;
+      const uploaded = await uploadDriveFile(file.name, base64Data, file.type);
+      uploaded.type = type;
+      setAttachments(prev => [...prev, uploaded]);
+      setIsUploading(false);
+    };
+    reader.readAsDataURL(file);
+  };
+
+  // Handle Replace File
+  const handleReplaceFile = async (e: React.ChangeEvent<HTMLInputElement>, attachmentId: string) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setIsUploading(true);
+    const reader = new FileReader();
+    reader.onload = async () => {
+      const base64Data = reader.result as string;
+      const uploaded = await uploadDriveFile(file.name, base64Data, file.type);
+
+      setAttachments(prev => prev.map(att => {
+        if (att.id === attachmentId) {
+          return {
+            ...att,
+            fileName: file.name,
+            fileUrl: uploaded.fileUrl,
+            driveFileId: uploaded.driveFileId,
+            driveViewLink: uploaded.driveViewLink,
+            uploadedAt: new Date().toISOString()
+          };
+        }
+        return att;
+      }));
+
+      setIsUploading(false);
+    };
+    reader.readAsDataURL(file);
+  };
+
+  // Handle Remove Attachment
+  const handleRemoveAttachment = (attachmentId: string) => {
+    if (confirm('Apakah Anda yakin ingin menghapus gambar ini?')) {
+      setAttachments(prev => prev.filter(att => att.id !== attachmentId));
+    }
+  };
+
+  const totalSellingPrice = items.reduce((sum, item) => sum + item.totalPrice, 0);
+
+  const handleSaveQuotation = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!projectName.trim()) {
+      alert('Nama Project wajib diisi!');
+      return;
+    }
+
+    if (editingProjectId) {
+      // Update existing
+      updateProject(editingProjectId, {
+        projectName,
+        date,
+        customerId,
+        customerName: customerName || 'General Customer',
+        companyName: companyName || '-',
+        customerPhone,
+        customerEmail,
+        address,
+        npwp,
+        reference,
+        salesRep,
+        items,
+        attachments,
+        totalSellingPrice,
+        deadline: deadline || new Date(Date.now() + 14 * 86400000).toISOString().split('T')[0],
+      });
+    } else {
+      // Create new
+      const quotationNo = 'QUO/' + new Date().getFullYear() + '/' + String(new Date().getMonth() + 1).padStart(2, '0') + '/' + String(Math.floor(100 + Math.random() * 900));
+
+      addProject({
+        projectName,
+        quotationNo,
+        date,
+        customerId,
+        customerName: customerName || 'General Customer',
+        companyName: companyName || '-',
+        customerPhone,
+        customerEmail,
+        address,
+        npwp,
+        reference,
+        salesRep,
+        status: 'Quotation',
+        items,
+        attachments,
+        totalSellingPrice,
+        paidDP: 0,
+        paidFinal: 0,
+        deadline: deadline || new Date(Date.now() + 14 * 86400000).toISOString().split('T')[0],
+        kanbanStageId: 'stage-backlog',
+      });
+    }
+
+    setIsModalOpen(false);
+    resetForm();
+  };
+
+  const formatIDR = (val: number) => {
+    return 'Rp ' + new Intl.NumberFormat('id-ID').format(val || 0);
+  };
+
+  // Generate PDF document using jsPDF
+  const generatePDF = (proj: Project) => {
+    const doc = new jsPDF();
+    
+    // Header Banner
+    doc.setFillColor(15, 23, 42); // slate-900
+    doc.rect(0, 0, 210, 35, 'F');
+    doc.setTextColor(255, 255, 255);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(22);
+    doc.text('SAVZ.OFC', 15, 18);
+    doc.setFontSize(10);
+    doc.setFont('helvetica', 'normal');
+    doc.text('Your Solution For Every Custom Need', 15, 25);
+
+    doc.setFontSize(15);
+    doc.setFont('helvetica', 'bold');
+    doc.text('QUOTATION / PENAWARAN', 125, 18);
+    doc.setFontSize(10);
+    doc.setFont('helvetica', 'normal');
+    doc.text(`No: ${proj.quotationNo}`, 125, 25);
+
+    // Project & Customer Info Box
+    doc.setTextColor(30, 41, 59);
+    doc.setFontSize(11);
+    doc.setFont('helvetica', 'bold');
+    doc.text(`Nama Project: ${proj.projectName}`, 15, 45);
+
+    // Calculate valid until date (14 days)
+    const createdDate = proj.date ? new Date(proj.date) : new Date();
+    const validUntilDate = new Date(createdDate.getTime() + 14 * 86400000).toISOString().split('T')[0];
+
+    doc.setFontSize(9.5);
+    doc.setFont('helvetica', 'normal');
+    doc.text(`Tanggal: ${proj.date || '-'}`, 15, 52);
+    doc.text(`Berlaku s/d: ${validUntilDate} (14 Hari)`, 115, 52);
+
+    doc.text(`Customer: ${proj.customerName || '-'} (${proj.companyName || '-'})`, 15, 58);
+    doc.text(`Telepon: ${proj.customerPhone || '-'}`, 115, 58);
+
+    doc.text(`Alamat: ${proj.address || '-'}`, 15, 64);
+    doc.text(`Referensi: ${proj.reference || '-'}`, 115, 64);
+
+    // Items Table Header
+    let y = 74;
+    doc.setFillColor(241, 245, 249);
+    doc.rect(15, y, 180, 8, 'F');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9.5);
+    doc.text('Produk & Spesifikasi', 18, y + 5.5);
+    doc.text('Qty', 115, y + 5.5);
+    doc.text('Harga Satuan', 135, y + 5.5);
+    doc.text('Total', 170, y + 5.5);
+
+    y += 14;
+    proj.items.forEach((item) => {
+      if (y > 250) {
+        doc.addPage();
+        y = 20;
+      }
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(10);
+      doc.text(item.productName, 18, y);
+      
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(9);
+      doc.text(`Bahan: ${item.material} | Sablon: ${item.sablonType} | Bordir: ${item.embroideryType}`, 18, y + 5);
+      
+      const sizeStr = Object.entries(item.sizes || {})
+        .filter(([_, q]) => Number(q) > 0)
+        .map(([s, q]) => `${s}:${q}`)
+        .join(', ');
+      doc.text(`Ukuran: ${sizeStr || 'Free Size'}`, 18, y + 10);
+
+      doc.text(`${item.qty} pcs`, 115, y);
+      doc.text(formatIDR(item.unitPrice), 135, y);
+      doc.setFont('helvetica', 'bold');
+      doc.text(formatIDR(item.totalPrice), 170, y);
+
+      y += 18;
+    });
+
+    // Total Line
+    if (y > 250) {
+      doc.addPage();
+      y = 20;
+    }
+    doc.setLineWidth(0.5);
+    doc.line(15, y, 195, y);
+    y += 8;
+
+    doc.setFontSize(11);
+    doc.setFont('helvetica', 'bold');
+    doc.text('TOTAL HARGA PENAWARAN:', 80, y);
+    doc.setTextColor(217, 119, 6); // amber
+    doc.text(formatIDR(proj.totalSellingPrice), 145, y);
+    doc.setTextColor(30, 41, 59);
+
+    // Bank Account Info Box
+    y += 12;
+    if (y > 220) {
+      doc.addPage();
+      y = 20;
+    }
+
+    doc.setFillColor(248, 250, 252);
+    doc.setDrawColor(226, 232, 240);
+    doc.roundedRect(15, y, 180, 28, 2, 2, 'FD');
+
+    doc.setFontSize(9.5);
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(15, 23, 42);
+    doc.text('INFO DETAIL REKENING PEMBAYARAN:', 20, y + 6);
+
+    doc.setFontSize(8.5);
+    doc.setFont('helvetica', 'normal');
+    doc.text('• BANK SMBC: 90130469806  a.n. FAKHRI SABILLA ARBY', 20, y + 12);
+    doc.text('• DANA: 082111321173  a.n. FAKHRI SABILLA ARBY', 20, y + 17);
+    doc.text('• BANK SEABANK: 901091765539  a.n. FAKHRI SABILLA ARBY', 20, y + 22);
+
+    y += 33;
+
+    // Terms & Conditions Box
+    if (y > 220) {
+      doc.addPage();
+      y = 20;
+    }
+
+    doc.setFillColor(254, 243, 199); // light amber
+    doc.setDrawColor(251, 191, 36);
+    doc.roundedRect(15, y, 180, 32, 2, 2, 'FD');
+
+    doc.setFontSize(9.5);
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(180, 83, 9);
+    doc.text('SYARAT & KETENTUAN BERLAKU:', 20, y + 6);
+
+    doc.setFontSize(8.5);
+    doc.setFont('helvetica', 'normal');
+    doc.setTextColor(30, 41, 59);
+    doc.text('1. Quotation berlaku 14 hari dari tanggal diterbitkan.', 20, y + 12);
+    doc.text('2. DP minimal 50% setelah quotation disetujui untuk memulai proses produksi.', 20, y + 17);
+    doc.text('3. Mohon periksa jumlah & spesifikasi pesanan Anda sesuai dengan pembayaran.', 20, y + 22);
+    doc.text('4. Setelah pembayaran, harap konfirmasi ke admin untuk memproses pesanan. Terima kasih!', 20, y + 27);
+
+    y += 38;
+
+    // Render Attachment Images in PDF (1 Lembar Muat Max 2 Gambar, Lebar 180mm & Margin 15mm)
+    if (proj.attachments && proj.attachments.length > 0) {
+      proj.attachments.forEach((att, idx) => {
+        const slotOnPage = idx % 2;
+        const pageNum = Math.floor(idx / 2) + 1;
+        const totalPagesAtt = Math.ceil(proj.attachments.length / 2);
+
+        // Always start attachments on a fresh new page for slot 0
+        if (slotOnPage === 0) {
+          doc.addPage();
+
+          // Page Header
+          doc.setFontSize(11);
+          doc.setFont('helvetica', 'bold');
+          doc.setTextColor(15, 23, 42);
+          doc.text('LAMPIRAN DESAIN FINAL & LOGO:', 15, 18);
+
+          doc.setFontSize(8.5);
+          doc.setFont('helvetica', 'normal');
+          doc.setTextColor(100, 116, 139);
+          doc.text(`Halaman Lampiran ${pageNum} dari ${totalPagesAtt}`, 195, 18, { align: 'right' });
+
+          doc.setDrawColor(226, 232, 240);
+          doc.setLineWidth(0.4);
+          doc.line(15, 22, 195, 22);
+        }
+
+        // Slot Y calculations: 2 slots per sheet (slots 0 & 1)
+        const slotY = 26 + (slotOnPage * 126);
+
+        // File Label
+        doc.setFontSize(9);
+        doc.setFont('helvetica', 'bold');
+        doc.setTextColor(30, 41, 59);
+        doc.text(`[${att.type || 'DESAIN'}] ${att.fileName}`, 15, slotY + 3);
+
+        // Full-width Image Frame (Width: 180mm, Height: 115mm)
+        doc.setDrawColor(203, 213, 225);
+        doc.setLineWidth(0.4);
+        doc.setFillColor(248, 250, 252);
+        doc.rect(15, slotY + 5, 180, 115, 'FD');
+
+        if (att.fileUrl && (att.fileUrl.startsWith('data:image') || att.fileUrl.startsWith('http'))) {
+          try {
+            const props = doc.getImageProperties(att.fileUrl);
+            const imgW = props.width || 100;
+            const imgH = props.height || 100;
+            const imgRatio = imgW / imgH;
+            const innerW = 177;
+            const innerH = 112;
+            const frameRatio = innerW / innerH;
+
+            let drawW = innerW;
+            let drawH = innerH;
+
+            if (imgRatio > frameRatio) {
+              drawW = innerW;
+              drawH = innerW / imgRatio;
+            } else {
+              drawH = innerH;
+              drawW = innerH * imgRatio;
+            }
+
+            const drawX = 16.5 + (innerW - drawW) / 2;
+            const drawY = (slotY + 6.5) + (innerH - drawH) / 2;
+            const format = props.fileType || (att.fileUrl.includes('png') ? 'PNG' : 'JPEG');
+
+            doc.addImage(att.fileUrl, format, drawX, drawY, drawW, drawH);
+          } catch (e) {
+            try {
+              doc.addImage(att.fileUrl, 'JPEG', 16.5, slotY + 6.5, 177, 112);
+            } catch (err) {
+              console.warn('Could not render image in PDF:', err);
+              doc.setFontSize(8);
+              doc.setTextColor(148, 163, 184);
+              doc.text('(Gagal memuat preview gambar)', 20, slotY + 60);
+            }
+          }
+        } else {
+          doc.setFontSize(8);
+          doc.setTextColor(148, 163, 184);
+          doc.text('(File bukan gambar / link tidak valid)', 20, slotY + 60);
+        }
+      });
+    }
+
+    // Add Footer to All Pages
+    const totalPages = (doc as any).internal.getNumberOfPages();
+    for (let i = 1; i <= totalPages; i++) {
+      doc.setPage(i);
+      doc.setDrawColor(203, 213, 225);
+      doc.setLineWidth(0.3);
+      doc.line(15, 282, 195, 282);
+
+      doc.setFontSize(8);
+      doc.setFont('helvetica', 'bold');
+      doc.setTextColor(100, 116, 139);
+      doc.text(
+        '@SAVZ.OFC | @SAVZ.CUSTOM | https://linktr.ee/savz.ofc | Your Solution For Every Custom Need',
+        105,
+        287,
+        { align: 'center' }
+      );
+    }
+
+    // Save PDF
+    const cleanFileName = proj.projectName.replace(/[^a-zA-Z0-9_-]/g, '_');
+    const cleanQuoNo = proj.quotationNo.replace(/[^a-zA-Z0-9_-]/g, '-');
+    doc.save(`Quotation_${cleanFileName}_${cleanQuoNo}.pdf`);
+  };
+
+  return (
+    <div className="space-y-6">
+      
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-slate-900 p-5 rounded-2xl border border-slate-800">
+        <div>
+          <h1 className="text-xl font-bold text-white flex items-center gap-2">
+            <FileText className="w-5 h-5 text-amber-400" />
+            Modul Quotation (Penawaran Project)
+          </h1>
+          <p className="text-xs text-slate-400 mt-1">
+            Buat penawaran harga custom order dengan menu cepat ukuran (S - 5XL) & lampiran gambar.
+          </p>
+        </div>
+        <button
+          onClick={handleOpenCreateModal}
+          className="inline-flex items-center gap-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold px-4 py-2.5 rounded-xl transition-colors text-sm shadow-md"
+        >
+          <Plus className="w-4 h-4" />
+          <span>Buat Quotation Baru</span>
+        </button>
+      </div>
+
+      {/* Quotations List Table */}
+      <div className="bg-slate-900 rounded-2xl border border-slate-800 overflow-hidden shadow-sm">
+        <div className="p-4 border-b border-slate-800 text-sm font-bold text-white">
+          Daftar Quotation & Status Proposal
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm text-slate-300">
+            <thead className="bg-slate-950 text-xs text-slate-400 uppercase font-semibold border-b border-slate-800">
+              <tr>
+                <th className="px-4 py-3">No Quotation</th>
+                <th className="px-4 py-3">Nama Project (Utama)</th>
+                <th className="px-4 py-3">Customer & Perusahaan</th>
+                <th className="px-4 py-3 text-right">Total Nominal</th>
+                <th className="px-4 py-3 text-center">Status</th>
+                <th className="px-4 py-3 text-center">Desain Lampiran</th>
+                <th className="px-4 py-3 text-right">Aksi</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-800/80">
+              {projects.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="px-4 py-8 text-center text-slate-500 text-xs">
+                    Belum ada data quotation. Klik "Buat Quotation Baru" untuk memulai.
+                  </td>
+                </tr>
+              ) : (
+                projects.map((proj) => (
+                  <tr key={proj.id} className="hover:bg-slate-800/50 transition-colors">
+                    <td className="px-4 py-3 font-mono text-xs text-amber-400 font-bold">
+                      {proj.quotationNo}
+                    </td>
+                    <td className="px-4 py-3 font-bold text-white truncate max-w-[220px]">
+                      {proj.projectName}
+                    </td>
+                    <td className="px-4 py-3 text-slate-300">
+                      <div>{proj.customerName}</div>
+                      <div className="text-xs text-slate-400">{proj.companyName}</div>
+                    </td>
+                    <td className="px-4 py-3 text-right font-bold text-white">
+                      {formatIDR(proj.totalSellingPrice)}
+                    </td>
+                    <td className="px-4 py-3 text-center">
+                      <span className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-semibold ${
+                        proj.status === 'Quotation' ? 'bg-amber-500/20 text-amber-400 border border-amber-500/30' :
+                        proj.status === 'Deal' ? 'bg-blue-500/20 text-blue-400 border border-blue-500/30' :
+                        'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
+                      }`}>
+                        {proj.status}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3 text-center">
+                      {proj.attachments && proj.attachments.length > 0 ? (
+                        <div className="flex items-center justify-center gap-1">
+                          <ImageIcon className="w-4 h-4 text-emerald-400" />
+                          <span className="text-xs text-slate-300 font-medium">{proj.attachments.length} File</span>
+                        </div>
+                      ) : (
+                        <span className="text-xs text-slate-500">-</span>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 text-right space-x-1.5">
+                      <button
+                        onClick={() => handleOpenEditModal(proj)}
+                        className="px-2.5 py-1 text-xs bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700 rounded-lg inline-flex items-center gap-1 transition-colors"
+                        title="Edit Quotation / Ganti Gambar / Edit Ukuran"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                        <span>Edit</span>
+                      </button>
+
+                      <button
+                        onClick={() => generatePDF(proj)}
+                        className="px-2.5 py-1 text-xs bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-lg inline-flex items-center gap-1 transition-colors"
+                        title="Cetak/Download PDF Quotation"
+                      >
+                        <Printer className="w-3.5 h-3.5" />
+                        <span>PDF</span>
+                      </button>
+
+                      {proj.status === 'Quotation' && (
+                        <button
+                          onClick={() => convertQuotationToSO(proj.id)}
+                          className="px-2.5 py-1 text-xs bg-emerald-600 hover:bg-emerald-500 text-white font-semibold rounded-lg inline-flex items-center gap-1 transition-colors"
+                        >
+                          <CheckCircle className="w-3.5 h-3.5" />
+                          <span>Deal (SO)</span>
+                        </button>
+                      )}
+
+                      <button
+                        onClick={() => {
+                          if (confirm(`Hapus quotation & project "${proj.projectName}"? Data terkait akan ikut dihapus.`)) {
+                            deleteProject(proj.id);
+                          }
+                        }}
+                        className="p-1.5 text-rose-400 hover:bg-rose-500/20 rounded-lg transition-colors inline-flex items-center"
+                        title="Hapus Project"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Create / Edit Quotation Modal */}
+      {isModalOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-4xl max-h-[90vh] flex flex-col shadow-2xl">
+            
+            {/* Modal Header */}
+            <div className="p-5 border-b border-slate-800 flex items-center justify-between">
+              <h2 className="text-lg font-bold text-white flex items-center gap-2">
+                <FileText className="w-5 h-5 text-amber-400" />
+                {editingProjectId ? 'Edit Quotation & Lampiran Gambar' : 'Buat Quotation Baru'}
+              </h2>
+              <button onClick={() => setIsModalOpen(false)} className="text-slate-400 hover:text-white p-1">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Modal Form Content */}
+            <form onSubmit={handleSaveQuotation} className="p-6 overflow-y-auto space-y-6 flex-1">
+              
+              {/* Mandatory Project Name & General Info */}
+              <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-4">
+                <div>
+                  <label className="block text-xs font-bold text-amber-400 uppercase tracking-wider mb-1">
+                    Nama Project (Identitas Utama Sistem) *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Contoh: PT Astra - Wearpack Mekanik / Shopee - Kaos Komunitas"
+                    value={projectName}
+                    onChange={(e) => setProjectName(e.target.value)}
+                    className="w-full bg-slate-900 border border-slate-700 text-white rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-amber-500 font-semibold"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div>
+                    <label className="block text-xs font-medium text-slate-400 mb-1">Pilih Customer Terdaftar</label>
+                    <select
+                      value={customerId}
+                      onChange={(e) => handleSelectCustomer(e.target.value)}
+                      className="w-full bg-slate-900 border border-slate-700 text-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-amber-500"
+                    >
+                      <option value="">-- Buat Customer Baru --</option>
+                      {customers.map(c => (
+                        <option key={c.id} value={c.id}>{c.name} ({c.company || '-'})</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-medium text-slate-400 mb-1">Nama Person / Customer</label>
+                    <input
+                      type="text"
+                      placeholder="Siti Aminah / Budi"
+                      value={customerName}
+                      onChange={(e) => setCustomerName(e.target.value)}
+                      className="w-full bg-slate-900 border border-slate-700 text-white rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-amber-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-medium text-slate-400 mb-1">Nama Perusahaan / Komunitas</label>
+                    <input
+                      type="text"
+                      placeholder="PT Astra International"
+                      value={companyName}
+                      onChange={(e) => setCompanyName(e.target.value)}
+                      className="w-full bg-slate-900 border border-slate-700 text-white rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-amber-500"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div>
+                    <label className="block text-xs font-medium text-slate-400 mb-1">Nomor HP / WhatsApp</label>
+                    <input
+                      type="text"
+                      placeholder="08123456789"
+                      value={customerPhone}
+                      onChange={(e) => setCustomerPhone(e.target.value)}
+                      className="w-full bg-slate-900 border border-slate-700 text-white rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-amber-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-medium text-slate-400 mb-1">Referensi Order</label>
+                    <select
+                      value={reference}
+                      onChange={(e) => setReference(e.target.value)}
+                      className="w-full bg-slate-900 border border-slate-700 text-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-amber-500"
+                    >
+                      <option value="WhatsApp Business">WhatsApp Business</option>
+                      <option value="Shopee">Shopee</option>
+                      <option value="Tokopedia">Tokopedia</option>
+                      <option value="Direct Client">Direct Client</option>
+                      <option value="Instagram">Instagram</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-medium text-slate-400 mb-1">Target Deadline</label>
+                    <input
+                      type="date"
+                      value={deadline}
+                      onChange={(e) => setDeadline(e.target.value)}
+                      className="w-full bg-slate-900 border border-slate-700 text-white rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-amber-500"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-slate-400 mb-1">Alamat Pengiriman</label>
+                  <textarea
+                    rows={2}
+                    placeholder="Alamat lengkap penerima / workshop customer"
+                    value={address}
+                    onChange={(e) => setAddress(e.target.value)}
+                    className="w-full bg-slate-900 border border-slate-700 text-white rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-amber-500"
+                  />
+                </div>
+              </div>
+
+              {/* Items Table with Quick Size Presets S to 5XL */}
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                      <Ruler className="w-4 h-4 text-amber-400" />
+                      Item Produk & Menu Cepat Size (S s/d 5XL)
+                    </h3>
+                    <p className="text-xs text-slate-400">Pilih tombol cepat ukuran untuk memasukkan rincian pcs secara instan</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleAddItem}
+                    className="text-xs bg-slate-800 hover:bg-slate-700 text-amber-400 font-semibold px-3 py-1.5 rounded-lg border border-slate-700 flex items-center gap-1"
+                  >
+                    <Plus className="w-3.5 h-3.5" /> Tambah Produk
+                  </button>
+                </div>
+
+                <div className="space-y-4">
+                  {items.map((item, index) => {
+                    const totalSizeQty = Object.values(item.sizes || {}).reduce<number>((a, b) => a + Number(b || 0), 0);
+                    const customSizesInItem = Object.keys(item.sizes || {}).filter(sz => !STANDARD_SIZES.includes(sz));
+
+                    return (
+                      <div key={item.id} className="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-3 relative">
+                        <div className="flex items-center justify-between pb-2 border-b border-slate-800">
+                          <span className="text-xs font-bold text-amber-400">
+                            # Produk {index + 1}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveItem(item.id)}
+                            className="text-slate-500 hover:text-rose-400 p-1 flex items-center gap-1 text-xs"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                            <span>Hapus Item</span>
+                          </button>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                          <div>
+                            <label className="block text-[11px] text-slate-400 mb-1">Nama Produk</label>
+                            <input
+                              type="text"
+                              value={item.productName}
+                              onChange={(e) => handleUpdateItem(item.id, { productName: e.target.value })}
+                              className="w-full bg-slate-900 border border-slate-700 text-white text-xs rounded px-2.5 py-1.5 focus:outline-none"
+                            />
+                          </div>
+
+                          <div>
+                            <label className="block text-[11px] text-slate-400 mb-1">Spesifikasi Bahan / Material</label>
+                            <input
+                              type="text"
+                              value={item.material}
+                              onChange={(e) => handleUpdateItem(item.id, { material: e.target.value })}
+                              className="w-full bg-slate-900 border border-slate-700 text-white text-xs rounded px-2.5 py-1.5 focus:outline-none"
+                            />
+                          </div>
+
+                          <div className="grid grid-cols-2 gap-2">
+                            <div>
+                              <label className="block text-[11px] text-slate-400 mb-1">
+                                Total Qty (Pcs)
+                              </label>
+                              <input
+                                type="number"
+                                min={1}
+                                value={item.qty}
+                                onChange={(e) => handleUpdateItem(item.id, { qty: Number(e.target.value) })}
+                                className="w-full bg-slate-900 border border-slate-700 text-amber-300 font-bold text-xs rounded px-2.5 py-1.5 focus:outline-none"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[11px] text-slate-400 mb-1">Harga Satuan (Rp)</label>
+                              <input
+                                type="number"
+                                value={item.unitPrice}
+                                onChange={(e) => handleUpdateItem(item.id, { unitPrice: Number(e.target.value) })}
+                                className="w-full bg-slate-900 border border-slate-700 text-white text-xs rounded px-2.5 py-1.5 focus:outline-none"
+                              />
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* REVISI 1: MENU CEPAT SIZE S - 5XL + UKURAN KHUSUS */}
+                        <div className="bg-slate-900/90 p-3.5 rounded-xl border border-slate-800 space-y-3">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <label className="text-[11px] font-bold text-amber-400 uppercase tracking-wider flex items-center gap-1.5">
+                              <Ruler className="w-3.5 h-3.5" />
+                              Rincian Ukuran Produk (Standard S-5XL & Khusus):
+                            </label>
+                            <span className="text-[11px] text-slate-400 font-mono">
+                              Subtotal Ukuran: <strong className="text-white font-bold">{totalSizeQty} Pcs</strong>
+                            </span>
+                          </div>
+
+                          {/* Quick Size Preset Buttons */}
+                          <div className="flex flex-wrap gap-1.5">
+                            {STANDARD_SIZES.map((sz) => {
+                              const currentVal = item.sizes?.[sz] || 0;
+                              const isActive = currentVal > 0;
+                              return (
+                                <button
+                                  key={sz}
+                                  type="button"
+                                  onClick={() => {
+                                    const nextVal = currentVal > 0 ? 0 : 10;
+                                    handleSizeQtyChange(item.id, sz, nextVal);
+                                  }}
+                                  className={`px-2.5 py-1 text-xs rounded-lg font-mono font-bold transition-all flex items-center gap-1 border ${
+                                    isActive
+                                      ? 'bg-amber-500/20 text-amber-300 border-amber-500/50 shadow-sm'
+                                      : 'bg-slate-950 text-slate-400 border-slate-800 hover:border-slate-700 hover:text-slate-200'
+                                  }`}
+                                >
+                                  <span>{sz}</span>
+                                  {currentVal > 0 && (
+                                    <span className="bg-amber-500 text-slate-950 px-1.5 py-0.2 rounded-full text-[10px] font-black">
+                                      {currentVal}
+                                    </span>
+                                  )}
+                                </button>
+                              );
+                            })}
+                          </div>
+
+                          {/* Individual Input Boxes for All Standard Sizes */}
+                          <div className="grid grid-cols-4 sm:grid-cols-8 gap-1.5 pt-1">
+                            {STANDARD_SIZES.map((sz) => (
+                              <div key={sz} className="bg-slate-950 p-1.5 rounded-lg border border-slate-800 text-center">
+                                <span className="block text-[10px] font-mono font-bold text-slate-400 mb-1">{sz}</span>
+                                <input
+                                  type="number"
+                                  min={0}
+                                  placeholder="0"
+                                  value={item.sizes?.[sz] !== undefined ? item.sizes[sz] : ''}
+                                  onChange={(e) => {
+                                    const val = parseInt(e.target.value) || 0;
+                                    handleSizeQtyChange(item.id, sz, val);
+                                  }}
+                                  className="w-full bg-slate-900 border border-slate-700 text-amber-300 text-xs font-mono font-bold text-center rounded py-1 focus:outline-none focus:border-amber-500"
+                                />
+                              </div>
+                            ))}
+                          </div>
+
+                          {/* Custom Sizes Active List Display */}
+                          {customSizesInItem.length > 0 && (
+                            <div className="pt-2 border-t border-slate-800/80 space-y-2">
+                              <div className="flex items-center justify-between">
+                                <span className="text-[11px] font-bold text-amber-300 uppercase tracking-wider flex items-center gap-1">
+                                  <Check className="w-3.5 h-3.5 text-amber-400" /> Ukuran Khusus Tambahan:
+                                </span>
+                                <span className="text-[10px] text-slate-400 font-mono">
+                                  {customSizesInItem.length} Jenis Ukuran Khusus
+                                </span>
+                              </div>
+                              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                                {customSizesInItem.map((sz) => (
+                                  <div key={sz} className="bg-amber-500/10 border border-amber-500/30 p-2 rounded-xl flex items-center justify-between gap-2 shadow-sm">
+                                    <div className="flex-1 min-w-0">
+                                      <span className="block text-[11px] font-mono font-bold text-amber-300 truncate" title={sz}>
+                                        {sz}
+                                      </span>
+                                      <div className="flex items-center gap-1 mt-1">
+                                        <input
+                                          type="number"
+                                          min={0}
+                                          placeholder="0"
+                                          value={item.sizes?.[sz] !== undefined ? item.sizes[sz] : ''}
+                                          onChange={(e) => {
+                                            const val = parseInt(e.target.value) || 0;
+                                            handleSizeQtyChange(item.id, sz, val);
+                                          }}
+                                          className="w-16 bg-slate-900 border border-amber-500/40 text-amber-300 text-xs font-mono font-bold text-center rounded py-0.5 focus:outline-none focus:border-amber-400"
+                                        />
+                                        <span className="text-[10px] text-slate-400 font-medium">pcs</span>
+                                      </div>
+                                    </div>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setItems(prev => prev.map(it => {
+                                          if (it.id !== item.id) return it;
+                                          const newSizes = { ...it.sizes };
+                                          delete newSizes[sz];
+                                          const totalQty = Object.values(newSizes).reduce<number>((s, v) => s + Number(v || 0), 0);
+                                          const finalQty = totalQty > 0 ? totalQty : it.qty;
+                                          return {
+                                            ...it,
+                                            sizes: newSizes,
+                                            qty: finalQty,
+                                            totalPrice: finalQty * it.unitPrice
+                                          };
+                                        }));
+                                      }}
+                                      className="p-1 text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 rounded-lg transition-colors"
+                                      title={`Hapus ukuran khusus ${sz}`}
+                                    >
+                                      <X className="w-4 h-4" />
+                                    </button>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+
+                          {/* Custom Size Input Row & Preset Suggestion Chips */}
+                          <div className="pt-2 border-t border-slate-800/80 space-y-2">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="text-[11px] font-semibold text-slate-300 shrink-0">Tambah Ukuran Khusus:</span>
+                              <div className="flex items-center gap-1.5 flex-1 min-w-[200px]">
+                                <input
+                                  type="text"
+                                  placeholder="Misal: 6XL, All Size, XXS, 7XL"
+                                  value={customSizeInput[item.id] || ''}
+                                  onChange={(e) => setCustomSizeInput(prev => ({ ...prev, [item.id]: e.target.value }))}
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter') {
+                                      e.preventDefault();
+                                      handleAddCustomSize(item.id);
+                                    }
+                                  }}
+                                  className="bg-slate-950 border border-slate-700 text-xs text-white rounded-lg px-2.5 py-1.5 w-full focus:outline-none focus:border-amber-500 font-mono"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => handleAddCustomSize(item.id)}
+                                  className="px-3 py-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold rounded-lg transition-colors flex items-center gap-1 shrink-0"
+                                >
+                                  <Plus className="w-3.5 h-3.5" /> Tambah
+                                </button>
+                              </div>
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
+                              <span className="text-slate-500 font-medium">Klik Cepat:</span>
+                              {['6XL', '7XL', 'ALL SIZE', 'XXS', 'FREE SIZE', 'JUMBO', 'KIDS 2'].map((quickSz) => (
+                                <button
+                                  key={quickSz}
+                                  type="button"
+                                  onClick={() => handleAddCustomSize(item.id, quickSz)}
+                                  className="px-2 py-0.5 bg-slate-950 hover:bg-amber-500/20 hover:text-amber-300 text-slate-400 border border-slate-800 rounded font-mono font-medium transition-colors"
+                                >
+                                  + {quickSz}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <div>
+                            <label className="block text-[11px] text-slate-400 mb-1">Jenis Sablon</label>
+                            <input
+                              type="text"
+                              placeholder="Plastisol / DTF Premium / Tanpa Sablon"
+                              value={item.sablonType}
+                              onChange={(e) => handleUpdateItem(item.id, { sablonType: e.target.value })}
+                              className="w-full bg-slate-900 border border-slate-700 text-white text-xs rounded px-2.5 py-1.5 focus:outline-none"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[11px] text-slate-400 mb-1">Jenis Bordir</label>
+                            <input
+                              type="text"
+                              placeholder="Bordir Komputer Dada & Lengan / Tanpa Bordir"
+                              value={item.embroideryType}
+                              onChange={(e) => handleUpdateItem(item.id, { embroideryType: e.target.value })}
+                              className="w-full bg-slate-900 border border-slate-700 text-white text-xs rounded px-2.5 py-1.5 focus:outline-none"
+                            />
+                          </div>
+                        </div>
+
+                        <div className="flex items-center justify-between pt-2 border-t border-slate-800 text-xs">
+                          <span className="text-slate-400">Total Subharga Item ({item.qty} pcs):</span>
+                          <span className="font-bold text-amber-400 text-sm">{formatIDR(item.totalPrice)}</span>
+                        </div>
+
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* REVISI 2: ATTACHMENTS - GANTI & HAPUS GAMBAR */}
+              <div className="space-y-3 bg-slate-950 p-4 rounded-xl border border-slate-800">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                      <ImageIcon className="w-4 h-4 text-emerald-400" />
+                      Attachment Desain (PNG Final & Logo)
+                    </h3>
+                    <p className="text-xs text-slate-400">Upload gambar desain. Jika salah upload, Anda dapat mengganti atau menghapusnya kapan saja.</p>
+                  </div>
+                  {isUploading && (
+                    <span className="text-xs text-amber-400 animate-pulse font-medium">Mengunggah ke Storage...</span>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap gap-3">
+                  <label className="cursor-pointer bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 text-xs font-semibold px-3.5 py-2 rounded-xl flex items-center gap-2 transition-all active:scale-95">
+                    <Upload className="w-4 h-4 text-emerald-400" />
+                    <span>Upload PNG Design Final</span>
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg"
+                      onChange={(e) => handleFileUpload(e, 'PNG_FINAL')}
+                      className="hidden"
+                    />
+                  </label>
+
+                  <label className="cursor-pointer bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 text-xs font-semibold px-3.5 py-2 rounded-xl flex items-center gap-2 transition-all active:scale-95">
+                    <Upload className="w-4 h-4 text-blue-400" />
+                    <span>Upload PNG Logo Satuan</span>
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg"
+                      onChange={(e) => handleFileUpload(e, 'LOGO_SATUAN')}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
+
+                {attachments.length > 0 && (
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
+                    {attachments.map(att => (
+                      <div key={att.id} className="bg-slate-900 p-3 rounded-xl border border-slate-800 space-y-2 relative group">
+                        
+                        {/* Image Container with Hover Actions */}
+                        <div className="relative h-32 w-full bg-slate-950 rounded-lg overflow-hidden border border-slate-800 flex items-center justify-center">
+                          <img src={att.fileUrl} alt={att.fileName} className="h-full w-full object-contain" />
+                          
+                          <button
+                            type="button"
+                            onClick={() => setPreviewImage(att.fileUrl)}
+                            className="absolute top-2 left-2 p-1.5 bg-slate-900/80 hover:bg-slate-900 text-white rounded-lg text-xs"
+                            title="Lihat Gambar"
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                          </button>
+
+                          <span className="absolute top-2 right-2 text-[10px] bg-amber-500/90 text-slate-950 font-black px-2 py-0.5 rounded shadow">
+                            {att.type}
+                          </span>
+                        </div>
+
+                        <div className="font-semibold text-white text-xs truncate" title={att.fileName}>
+                          {att.fileName}
+                        </div>
+
+                        {/* Action Buttons: Ganti & Hapus */}
+                        <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-800">
+                          <label className="cursor-pointer px-2.5 py-1 bg-blue-500/20 hover:bg-blue-500/30 text-blue-300 border border-blue-500/40 rounded-lg text-xs font-semibold flex items-center gap-1 transition-colors">
+                            <RefreshCw className="w-3.5 h-3.5" />
+                            <span>Ganti File</span>
+                            <input
+                              type="file"
+                              accept="image/png,image/jpeg"
+                              onChange={(e) => handleReplaceFile(e, att.id)}
+                              className="hidden"
+                            />
+                          </label>
+
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveAttachment(att.id)}
+                            className="px-2.5 py-1 bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/40 rounded-lg text-xs font-semibold flex items-center gap-1 transition-colors"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            <span>Hapus</span>
+                          </button>
+                        </div>
+
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Total Summary */}
+              <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 flex items-center justify-between">
+                <div>
+                  <div className="text-xs text-slate-400">Total Nominal Penawaran:</div>
+                  <div className="text-2xl font-black text-amber-400">{formatIDR(totalSellingPrice)}</div>
+                </div>
+
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setIsModalOpen(false)}
+                    className="px-4 py-2 rounded-xl text-slate-300 hover:bg-slate-800 text-sm font-medium"
+                  >
+                    Batal
+                  </button>
+                  <button
+                    type="submit"
+                    className="px-6 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm shadow-lg transition-colors flex items-center gap-1.5"
+                  >
+                    <Check className="w-4 h-4" />
+                    <span>{editingProjectId ? 'Simpan Perubahan' : 'Simpan Quotation'}</span>
+                  </button>
+                </div>
+              </div>
+
+            </form>
+
+          </div>
+        </div>
+      )}
+
+      {/* Image Preview Enlarge Modal */}
+      {previewImage && (
+        <div className="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-4">
+          <div className="relative max-w-4xl w-full bg-slate-900 border border-slate-800 rounded-2xl p-4 flex flex-col items-center">
+            <button
+              onClick={() => setPreviewImage(null)}
+              className="absolute top-4 right-4 p-2 bg-slate-800 hover:bg-slate-700 text-white rounded-full"
+            >
+              <X className="w-5 h-5" />
+            </button>
+            <img src={previewImage} alt="Preview" className="max-h-[80vh] w-auto object-contain rounded-lg" />
+          </div>
+        </div>
+      )}
+
+    </div>
+  );
+};

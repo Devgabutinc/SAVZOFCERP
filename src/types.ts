@@ -1,0 +1,262 @@
+export type OrderStatus = 
+  | 'Quotation' 
+  | 'Deal' 
+  | 'Invoice DP' 
+  | 'In Production' 
+  | 'QC' 
+  | 'Invoice Pelunasan' 
+  | 'Delivered' 
+  | 'Closed' 
+  | 'Cancelled';
+
+export type UserRole = 
+  | 'Owner' 
+  | 'Finance' 
+  | 'Vendor' 
+  | 'Karyawan Jahit' 
+  | 'Karyawan Sablon' 
+  | 'Karyawan Bordir';
+
+export interface UserAccount {
+  id: string;
+  name: string;
+  email: string;
+  password?: string;
+  role: UserRole;
+  vendorId?: string; // Links to Vendor ID if role is Vendor
+  phone?: string;
+  status: 'Active' | 'Inactive';
+  createdAt: string;
+}
+
+export interface DesignAttachment {
+  id: string;
+  type: 'PNG_FINAL' | 'LOGO_SATUAN' | 'SPEC_FILE';
+  fileName: string;
+  fileUrl: string; // Base64 image preview or Drive URL
+  driveFileId?: string;
+  driveViewLink?: string;
+  uploadedAt: string;
+}
+
+export interface QuotationItem {
+  id: string;
+  productName: string;
+  material: string;
+  sizes: { [sizeName: string]: number };
+  qty: number;
+  sablonType: string;
+  embroideryType: string;
+  unitPrice: number;
+  totalPrice: number;
+  notes?: string;
+}
+
+export interface Project {
+  id: string;
+  projectName: string; // Primary Identity! e.g. "PT Astra - Wearpack Mekanik"
+  quotationNo: string; // QUO/2026/07/001
+  salesOrderNo?: string; // SO/2026/07/001
+  date: string;
+  customerId: string;
+  customerName: string;
+  companyName: string;
+  customerPhone: string;
+  customerEmail?: string;
+  address: string;
+  npwp?: string;
+  reference: string; // Shopee, WhatsApp, Tokopedia, etc.
+  salesRep: string;
+  status: OrderStatus;
+  items: QuotationItem[];
+  attachments: DesignAttachment[];
+  
+  // Pricing & Finance Summary
+  totalSellingPrice: number;
+  paidDP: number;
+  paidFinal: number;
+  dpInvoiceNo?: string;
+  dpInvoiceDate?: string;
+  finalInvoiceNo?: string;
+  finalInvoiceDate?: string;
+  
+  // Vendor Assignments
+  vendorJahitId?: string;
+  vendorBordirId?: string;
+  
+  // Production & Audit Closing
+  deadline: string;
+  kanbanStageId: string;
+  stageDeadlines?: { [stageId: string]: string };
+  closingChecklist?: {
+    checkedBOM?: boolean;
+    checkedMaterial?: boolean;
+    checkedVendors?: boolean;
+    checkedExpenses?: boolean;
+  };
+  closingDetails?: {
+    closedAt: string;
+    closedBy: string;
+    checkedBOM: boolean;
+    checkedMaterial: boolean;
+    checkedVendors: boolean;
+    checkedExpenses: boolean;
+    totalMaterialUsedCost: number;
+    totalRealizedHPP: number;
+    finalNetProfit: number;
+    notes?: string;
+  };
+  
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SPK {
+  id: string;
+  spkNo: string; // SPK/2026/07/001
+  projectId: string;
+  projectName: string;
+  vendorId: string;
+  vendorName: string;
+  vendorType: 'Jahit' | 'Bordir' | 'Sablon' | 'Lainnya';
+  deadline: string;
+  notes: string;
+  status: 'Pending' | 'In Progress' | 'Completed';
+  
+  // Vendor Budgeting & Rates
+  ratePerPcs?: number; // e.g. Rp 30.000/pcs for Jahit, Rp 6.000/pcs for Bordir
+  totalBudget?: number; // Total upah/budget SPK (ratePerPcs * totalQty)
+  paidAmount?: number;  // Amount paid by konveksi to vendor
+  paymentStatus?: 'Belum Dibayar' | 'DP / Sebagian' | 'Lunas';
+
+  items: {
+    productName: string;
+    qty: number;
+    material: string;
+    sizes: { [sizeName: string]: number };
+    sablonType: string;
+    embroideryType: string;
+    ratePerPcs?: number;
+    totalBudget?: number;
+  }[];
+  attachments: DesignAttachment[];
+  pdfDataUri?: string; // Auto-generated Base64 PDF saved in database
+  pdfUrl?: string;     // Direct shareable link to PDF SPK
+  createdAt: string;
+}
+
+export interface Customer {
+  id: string;
+  name: string;
+  company: string;
+  phone: string;
+  email?: string;
+  address: string;
+  npwp?: string;
+  reference: string;
+  notes?: string;
+  createdAt: string;
+}
+
+export interface Vendor {
+  id: string;
+  name: string;
+  type: 'Jahit' | 'Bordir' | 'Sablon' | 'Lainnya';
+  phone: string;
+  address: string;
+  notes: string;
+}
+
+export interface ProductMaster {
+  id: string;
+  name: string;
+  category: string;
+  defaultMaterial: string;
+  availableSizes: string[];
+  basePriceEstimate: number;
+}
+
+export interface BOMItem {
+  id: string;
+  projectId: string;
+  projectName: string;
+  materialName: string;
+  category: 'Kain' | 'Benang' | 'Polybag' | 'Label' | 'Hangtag' | 'Packaging' | 'Aksesoris' | 'Lainnya';
+  qty: number;
+  unit: string; // Meter, Roll, Pcs, Pack
+  estimatedUnitPrice: number;
+  actualUnitPrice: number;
+  actualTotalCost: number;
+  supplier?: string;
+  source?: 'STOK_GUDANG' | 'PEMBELIAN_SUPPLIER';
+  purchased: boolean;
+  purchaseDate?: string;
+}
+
+export interface InventoryMovement {
+  id: string;
+  date: string;
+  type: 'IN' | 'OUT';
+  qty: number;
+  unitPrice: number;
+  projectId?: string;
+  projectName?: string;
+  notes: string;
+}
+
+export interface InventoryItem {
+  id: string;
+  materialName: string;
+  category: string;
+  unit: string;
+  currentStock: number;
+  avgUnitPrice: number;
+  totalStockValue: number;
+  history: InventoryMovement[];
+}
+
+export interface FinanceTransaction {
+  id: string;
+  date: string;
+  projectId?: string;
+  projectName?: string;
+  type: 
+    | 'INCOME_DP' 
+    | 'INCOME_PELUNASAN' 
+    | 'EXPENSE_MATERIAL' 
+    | 'EXPENSE_VENDOR_JAHIT' 
+    | 'EXPENSE_VENDOR_BORDIR' 
+    | 'EXPENSE_SABLON' 
+    | 'EXPENSE_PACKAGING' 
+    | 'EXPENSE_ONGKIR' 
+    | 'EXPENSE_OPERATIONAL';
+  category: 'DP Customer' | 'Pelunasan Customer' | 'Pembelian Material' | 'Upah Vendor' | 'Biaya Operasional' | 'Ongkir';
+  amount: number;
+  account: 'Kas' | 'Bank BRI' | 'Bank BCA' | 'E-Wallet' | 'Stok Gudang (Aset)';
+  notes: string;
+  paymentStatus: 'Lunas' | 'Hutang' | 'Piutang';
+  attachmentUrl?: string; // Base64 image or proof of payment receipt URL (max 1MB)
+}
+
+export interface KanbanStage {
+  id: string;
+  name: string;
+  color: string;
+  order: number;
+}
+
+export interface ProjectProfitReport {
+  projectId: string;
+  projectName: string;
+  customerName: string;
+  sellingPrice: number;
+  costMaterial: number; // BBB
+  costLabor: number;    // BTKL (Jahit, Bordir, Sablon)
+  costOverhead: number; // BOP (Packaging, Ongkir, Operational)
+  totalActualHPP: number;
+  actualProfit: number;
+  marginPercent: number;
+  status: 'Untung' | 'Break Even' | 'Boncos';
+  paidIncome: number;
+  outstandingIncome: number;
+}
