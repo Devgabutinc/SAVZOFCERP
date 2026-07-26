@@ -22,16 +22,21 @@ import {
   Filter,
   Tags,
   FolderPlus,
-  Printer
+  Printer,
+  Lock
 } from 'lucide-react';
 
 export const FinanceModule: React.FC = () => {
   const { 
+    currentUser,
+    userRole,
     financeTransactions, 
     bankAccounts,
     transactionCategories = [],
     projects, 
     addFinanceTransaction, 
+    updateFinanceTransaction,
+    deleteFinanceTransaction,
     recordDPPayment, 
     recordFinalPayment,
     addBankAccount,
@@ -98,6 +103,77 @@ export const FinanceModule: React.FC = () => {
     return transactionCategories.some(c => c.type === 'INCOME' && c.name === tx.category);
   };
 
+  // Role Check (Khusus Owner)
+  const isOwner = currentUser?.role === 'Owner' || userRole === 'Owner';
+
+  // Edit Transaction State (Khusus Owner)
+  const [editingTx, setEditingTx] = useState<FinanceTransaction | null>(null);
+  const [isEditTxModalOpen, setIsEditTxModalOpen] = useState(false);
+  const [editDate, setEditDate] = useState('');
+  const [editCategory, setEditCategory] = useState('');
+  const [editAmount, setEditAmount] = useState<number>(0);
+  const [editAccount, setEditAccount] = useState('');
+  const [editToAccount, setEditToAccount] = useState('');
+  const [editProjectId, setEditProjectId] = useState('');
+  const [editNotes, setEditNotes] = useState('');
+  const [editAttachmentUrl, setEditAttachmentUrl] = useState('');
+
+  const handleOpenEditTxModal = (tx: FinanceTransaction) => {
+    if (!isOwner) {
+      alert('Akses Ditolak: Hanya pengguna dengan Role Owner yang diizinkan mengedit transaksi keuangan!');
+      return;
+    }
+    setEditingTx(tx);
+    setEditDate(tx.date || new Date().toISOString().split('T')[0]);
+    setEditCategory(tx.category || 'Biaya Operasional');
+    setEditAmount(tx.amount || 0);
+    setEditAccount(tx.account || bankAccounts[0]?.name || 'Bank BCA Utama');
+    setEditToAccount(tx.toAccount || bankAccounts[1]?.name || 'Kas Tunai Workshop');
+    setEditProjectId(tx.projectId || '');
+    setEditNotes(tx.notes || '');
+    setEditAttachmentUrl(tx.attachmentUrl || '');
+    setIsEditTxModalOpen(true);
+  };
+
+  const handleSaveEditTx = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isOwner) {
+      alert('Akses Ditolak: Hanya Owner yang dapat menyimpan perubahan transaksi.');
+      return;
+    }
+    if (!editingTx) return;
+    if (editAmount <= 0) {
+      alert('Nominal transaksi harus lebih besar dari 0!');
+      return;
+    }
+
+    const selectedProj = projects.find(p => p.id === editProjectId);
+
+    await updateFinanceTransaction(editingTx.id, {
+      date: editDate,
+      category: editCategory,
+      amount: editAmount,
+      account: editAccount,
+      toAccount: editingTx.type === 'TRANSFER' ? editToAccount : undefined,
+      projectId: editProjectId || undefined,
+      projectName: selectedProj?.projectName || (editProjectId ? editingTx.projectName : undefined),
+      notes: editNotes,
+      attachmentUrl: editAttachmentUrl,
+    });
+
+    setIsEditTxModalOpen(false);
+    setEditingTx(null);
+  };
+
+  const handleDeleteTx = async (tx: FinanceTransaction) => {
+    if (!isOwner) {
+      alert('Akses Ditolak: Hanya pengguna dengan Role Owner yang diizinkan menghapus transaksi!');
+      return;
+    }
+    if (window.confirm(`Apakah Anda yakin ingin menghapus transaksi "${tx.category}" sebesar ${formatIDR(tx.amount)}?`)) {
+      await deleteFinanceTransaction(tx.id);
+    }
+  };
   // Transfer Form (Pindah Dompet / Tarik Tunai)
   const [transferFromAccount, setTransferFromAccount] = useState<string>(bankAccounts[0]?.name || 'Bank BCA Utama');
   const [transferToAccount, setTransferToAccount] = useState<string>(bankAccounts[1]?.name || 'Kas Tunai Workshop');
@@ -633,6 +709,18 @@ export const FinanceModule: React.FC = () => {
           </div>
         </div>
 
+        {!isOwner && (
+          <div className="mx-6 mt-4 p-3 bg-amber-500/10 border border-amber-500/30 rounded-xl flex items-center justify-between text-xs text-amber-300">
+            <div className="flex items-center gap-2">
+              <Lock className="w-4 h-4 text-amber-400 shrink-0" />
+              <span>
+                <strong>Akses Dibatasi:</strong> Anda saat ini login sebagai <strong className="text-white capitalize">{currentUser?.role || userRole}</strong>. Fitur <strong>Edit & Hapus Transaksi</strong> pada Riwayat Transaksi hanya diizinkan untuk akun dengan Role <strong className="text-emerald-400">Owner</strong>.
+              </span>
+            </div>
+            <span className="text-[10px] bg-amber-500/20 text-amber-300 border border-amber-500/30 px-2 py-0.5 rounded-md font-mono">Read-Only History</span>
+          </div>
+        )}
+
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm text-slate-300">
             <thead className="bg-slate-950 text-xs text-slate-400 uppercase font-semibold border-b border-slate-800">
@@ -644,12 +732,13 @@ export const FinanceModule: React.FC = () => {
                 <th className="px-4 py-3 text-right">Nominal (Rp)</th>
                 <th className="px-4 py-3 text-center">Bukti / Struk</th>
                 <th className="px-4 py-3">Catatan / Keterangan</th>
+                <th className="px-4 py-3 text-center">Aksi</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800/80">
               {filteredTransactions.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="px-4 py-8 text-center text-xs text-slate-400">
+                  <td colSpan={8} className="px-4 py-8 text-center text-xs text-slate-400">
                     Tidak ada transaksi yang cocok dengan kriteria pencarian.
                   </td>
                 </tr>
@@ -705,8 +794,37 @@ export const FinanceModule: React.FC = () => {
                           <span className="text-xs text-slate-600 font-mono">-</span>
                         )}
                       </td>
-                      <td className="px-4 py-3 text-xs text-slate-400 truncate max-w-[250px]">
+                      <td className="px-4 py-3 text-xs text-slate-400 truncate max-w-[200px]">
                         {tx.notes}
+                      </td>
+                      <td className="px-4 py-3 text-center whitespace-nowrap">
+                        {isOwner ? (
+                          <div className="flex items-center justify-center gap-1.5">
+                            <button
+                              onClick={() => handleOpenEditTxModal(tx)}
+                              title="Edit Transaksi (Khusus Owner)"
+                              className="inline-flex items-center gap-1 px-2.5 py-1 bg-blue-500/10 hover:bg-blue-500/20 text-blue-400 border border-blue-500/30 rounded-lg transition-colors text-xs font-semibold"
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                              <span>Edit</span>
+                            </button>
+                            <button
+                              onClick={() => handleDeleteTx(tx)}
+                              title="Hapus Transaksi (Khusus Owner)"
+                              className="p-1.5 bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/30 rounded-lg transition-colors"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        ) : (
+                          <span 
+                            className="inline-flex items-center gap-1 text-[11px] text-slate-500 font-medium bg-slate-950 px-2.5 py-1 rounded-lg border border-slate-800"
+                            title="Khusus Role Owner: Staff / Finance tidak dapat mengubah riwayat transaksi"
+                          >
+                            <Lock className="w-3 h-3 text-amber-500 shrink-0" />
+                            <span>Owner Only</span>
+                          </span>
+                        )}
                       </td>
                     </tr>
                   );
@@ -1443,6 +1561,155 @@ export const FinanceModule: React.FC = () => {
                   className="px-5 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs rounded-xl shadow-md"
                 >
                   Simpan Transaksi
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Edit Transaksi (Khusus Owner) */}
+      {isEditTxModalOpen && editingTx && (
+        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-lg shadow-2xl p-6 space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+              <div className="flex items-center gap-2">
+                <div className="p-2 bg-blue-500/10 text-blue-400 border border-blue-500/30 rounded-xl">
+                  <Edit3 className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="font-bold text-white text-base">Edit Transaksi Keuangan</h3>
+                  <p className="text-xs text-amber-400 font-medium flex items-center gap-1">
+                    <Lock className="w-3 h-3" /> Fitur Koreksi Khusus Role Owner
+                  </p>
+                </div>
+              </div>
+              <button onClick={() => setIsEditTxModalOpen(false)} className="text-slate-400 hover:text-white">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveEditTx} className="space-y-3.5 text-xs">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-slate-400 mb-1 font-semibold">Tanggal Transaksi *</label>
+                  <input
+                    type="date"
+                    required
+                    value={editDate}
+                    onChange={(e) => setEditDate(e.target.value)}
+                    className="w-full bg-slate-950 border border-slate-700 text-white rounded-lg px-3 py-2 text-xs focus:outline-none focus:border-blue-500 font-mono"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-slate-400 mb-1 font-semibold">Nominal (Rp) *</label>
+                  <input
+                    type="number"
+                    required
+                    min={1}
+                    value={editAmount || ''}
+                    onChange={(e) => setEditAmount(Number(e.target.value))}
+                    className="w-full bg-slate-950 border border-slate-700 text-white rounded-lg px-3 py-2 text-xs focus:outline-none focus:border-blue-500 font-bold text-emerald-400"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-slate-400 mb-1 font-semibold">Kategori Transaksi *</label>
+                  <input
+                    type="text"
+                    required
+                    value={editCategory}
+                    onChange={(e) => setEditCategory(e.target.value)}
+                    className="w-full bg-slate-950 border border-slate-700 text-white rounded-lg px-3 py-2 text-xs focus:outline-none focus:border-blue-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-slate-400 mb-1 font-semibold">Rekening / Kas *</label>
+                  <select
+                    value={editAccount}
+                    onChange={(e) => setEditAccount(e.target.value)}
+                    className="w-full bg-slate-950 border border-slate-700 text-white rounded-lg px-3 py-2 text-xs focus:outline-none"
+                  >
+                    {bankAccounts.map((b) => (
+                      <option key={b.id} value={b.name}>{b.name} ({b.bankName})</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              {editingTx.type === 'TRANSFER' && (
+                <div>
+                  <label className="block text-slate-400 mb-1 font-semibold">Rekening Tujuan (Transfer)</label>
+                  <select
+                    value={editToAccount}
+                    onChange={(e) => setEditToAccount(e.target.value)}
+                    className="w-full bg-slate-950 border border-slate-700 text-white rounded-lg px-3 py-2 text-xs focus:outline-none"
+                  >
+                    {bankAccounts.map((b) => (
+                      <option key={b.id} value={b.name}>{b.name} ({b.bankName})</option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              <div>
+                <label className="block text-slate-400 mb-1 font-semibold">Hubungkan ke Project (Opsional)</label>
+                <select
+                  value={editProjectId}
+                  onChange={(e) => setEditProjectId(e.target.value)}
+                  className="w-full bg-slate-950 border border-slate-700 text-white rounded-lg px-3 py-2 text-xs focus:outline-none"
+                >
+                  <option value="">-- Tanpa Project / Non-Project --</option>
+                  {projects.map((p) => (
+                    <option key={p.id} value={p.id}>{p.projectName} ({p.customerName})</option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-slate-400 mb-1 font-semibold">Catatan / Keterangan</label>
+                <textarea
+                  rows={2}
+                  value={editNotes}
+                  onChange={(e) => setEditNotes(e.target.value)}
+                  className="w-full bg-slate-950 border border-slate-700 text-white rounded-lg px-3 py-2 text-xs focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-slate-400 mb-1 font-semibold">Upload Bukti Bayar / Struk Baru (Maks 1MB)</label>
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => handleFileUpload(e, setEditAttachmentUrl)}
+                  className="w-full text-xs text-slate-400 file:mr-3 file:py-1 file:px-2.5 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-slate-800 file:text-amber-400 hover:file:bg-slate-700 bg-slate-950 p-1.5 border border-slate-700 rounded-lg cursor-pointer"
+                />
+                {editAttachmentUrl && (
+                  <div className="mt-2 flex items-center gap-2 p-2 bg-slate-950 border border-blue-500/30 rounded-lg">
+                    <img src={editAttachmentUrl} alt="Bukti Transaksi" className="w-9 h-9 object-cover rounded" />
+                    <span className="text-xs text-blue-400 font-medium">Bukti terlampir</span>
+                  </div>
+                )}
+              </div>
+
+              <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setIsEditTxModalOpen(false)}
+                  className="px-4 py-2 border border-slate-700 text-slate-300 hover:bg-slate-800 rounded-xl font-semibold"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-xl shadow-md inline-flex items-center gap-1.5"
+                >
+                  <CheckCircle2 className="w-4 h-4" />
+                  <span>Simpan Perubahan</span>
                 </button>
               </div>
             </form>

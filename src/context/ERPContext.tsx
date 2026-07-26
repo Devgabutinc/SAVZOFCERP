@@ -120,6 +120,8 @@ interface ERPContextType {
 
   // Finance
   addFinanceTransaction: (tx: Omit<FinanceTransaction, 'id'>) => void;
+  updateFinanceTransaction: (id: string, updates: Partial<FinanceTransaction>) => Promise<void>;
+  deleteFinanceTransaction: (id: string) => Promise<void>;
   recordTransfer: (fromAccount: string, toAccount: string, amount: number, date: string, notes?: string, attachmentUrl?: string) => void;
 
   // Kanban Workflow
@@ -831,7 +833,26 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const addFinanceTransaction = (tx: Omit<FinanceTransaction, 'id'>) => {
     const id = 'tx-' + Date.now();
     const newTx: FinanceTransaction = { ...tx, id };
+    setFinanceTransactions(prev => [newTx, ...prev.filter(t => t.id !== id)]);
     setDoc(doc(db, 'financeTransactions', id), sanitizeForFirestore(newTx));
+  };
+
+  const updateFinanceTransaction = async (id: string, updates: Partial<FinanceTransaction>) => {
+    setFinanceTransactions(prev => prev.map(t => t.id === id ? { ...t, ...updates } : t));
+    try {
+      await updateDoc(doc(db, 'financeTransactions', id), sanitizeForFirestore(updates));
+    } catch (e) {
+      console.error('Error updating finance transaction in Firestore:', e);
+    }
+  };
+
+  const deleteFinanceTransaction = async (id: string) => {
+    setFinanceTransactions(prev => prev.filter(t => t.id !== id));
+    try {
+      await deleteDoc(doc(db, 'financeTransactions', id));
+    } catch (e) {
+      console.error('Error deleting finance transaction from Firestore:', e);
+    }
   };
 
   // Master Kategori Transaksi CRUD
@@ -1096,6 +1117,8 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         addInventoryMovement,
 
         addFinanceTransaction,
+        updateFinanceTransaction,
+        deleteFinanceTransaction,
         recordTransfer,
 
         updateProjectKanbanStage,
