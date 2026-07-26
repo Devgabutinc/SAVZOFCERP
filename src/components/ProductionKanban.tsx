@@ -581,20 +581,20 @@ export const ProductionKanban: React.FC = () => {
                             )}
 
                             {/* Stage Navigation Arrows */}
-                            <div className="flex items-center justify-between pt-2 border-t border-slate-800/80 text-[10px]">
+                            <div className="flex items-center justify-between pt-2 border-t border-slate-800/80 text-xs gap-1">
                               {prevStage ? (
                                 canMovePrev ? (
                                   <button
                                     onClick={() => handleStageMove(proj.id, prevStage.id)}
-                                    className="p-1 text-slate-400 hover:text-white hover:bg-slate-800 rounded transition-colors flex items-center font-medium"
+                                    className="min-h-[38px] px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700 rounded-lg transition-colors flex items-center font-medium"
                                     title={`Mundur ke: ${prevStage.name}`}
                                   >
-                                    <MoveLeft className="w-3.5 h-3.5 mr-1 text-amber-400" />
-                                    <span>{prevStage.name.split(' ')[0]}</span>
+                                    <MoveLeft className="w-4 h-4 mr-1 text-amber-400 shrink-0" />
+                                    <span className="text-[11px]">{prevStage.name.split(' ')[0]}</span>
                                   </button>
                                 ) : (
-                                  <span className="text-slate-600 flex items-center cursor-not-allowed">
-                                    <Lock className="w-3 h-3 mr-1 text-slate-600" /> {prevStage.name.split(' ')[0]}
+                                  <span className="text-slate-600 flex items-center cursor-not-allowed text-[11px] px-2 py-1">
+                                    <Lock className="w-3.5 h-3.5 mr-1 text-slate-600" /> {prevStage.name.split(' ')[0]}
                                   </span>
                                 )
                               ) : <div></div>}
@@ -602,10 +602,10 @@ export const ProductionKanban: React.FC = () => {
                               {isAdmin && (
                                 <button
                                   onClick={() => openMasterScheduleModal(proj)}
-                                  className="p-1 text-slate-400 hover:text-amber-300 transition-colors"
+                                  className="min-h-[38px] px-2 py-1.5 text-slate-400 hover:text-amber-300 transition-colors"
                                   title="Atur Master Schedule Stage Deadline"
                                 >
-                                  <Calendar className="w-3.5 h-3.5" />
+                                  <Calendar className="w-4 h-4" />
                                 </button>
                               )}
 
@@ -613,15 +613,15 @@ export const ProductionKanban: React.FC = () => {
                                 canMoveNext ? (
                                   <button
                                     onClick={() => handleStageMove(proj.id, nextStage.id)}
-                                    className="p-1 text-slate-400 hover:text-emerald-400 hover:bg-slate-800 rounded transition-colors flex items-center font-semibold"
+                                    className="min-h-[38px] px-2.5 py-1.5 bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/30 rounded-lg transition-colors flex items-center font-bold"
                                     title={`Maju ke: ${nextStage.name}`}
                                   >
-                                    <span>{nextStage.name.split(' ')[0]}</span>
-                                    <MoveRight className="w-3.5 h-3.5 ml-1 text-emerald-400" />
+                                    <span className="text-[11px]">Maju {nextStage.name.split(' ')[0]}</span>
+                                    <MoveRight className="w-4 h-4 ml-1 text-emerald-400 shrink-0" />
                                   </button>
                                 ) : (
-                                  <span className="text-slate-600 flex items-center cursor-not-allowed">
-                                    {nextStage.name.split(' ')[0]} <Lock className="w-3 h-3 ml-1 text-slate-600" />
+                                  <span className="text-slate-600 flex items-center cursor-not-allowed text-[11px] px-2 py-1">
+                                    {nextStage.name.split(' ')[0]} <Lock className="w-3.5 h-3.5 ml-1 text-slate-600" />
                                   </span>
                                 )
                               ) : null}

@@ -13,7 +13,7 @@ import {
   TrendingUp, 
   Users, 
   Truck,
-  FileSpreadsheet
+  X
 } from 'lucide-react';
 import { useERP } from '../context/ERPContext';
 
@@ -35,9 +35,16 @@ export type ActiveTab =
 interface SidebarProps {
   activeTab: ActiveTab;
   setActiveTab: (tab: ActiveTab) => void;
+  isMobileOpen?: boolean;
+  onCloseMobile?: () => void;
 }
 
-export const Sidebar: React.FC<SidebarProps> = ({ activeTab, setActiveTab }) => {
+export const Sidebar: React.FC<SidebarProps> = ({ 
+  activeTab, 
+  setActiveTab,
+  isMobileOpen = false,
+  onCloseMobile
+}) => {
   const { userRole } = useERP();
 
   const menuItems = [
@@ -58,36 +65,79 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeTab, setActiveTab }) => 
 
   const visibleMenuItems = menuItems.filter(item => item.roles.includes(userRole));
 
-  return (
-    <aside className="w-64 bg-slate-900 border-r border-slate-800 flex flex-col shrink-0 select-none">
-      <div className="p-3 text-xs font-semibold text-slate-400 uppercase tracking-wider">
-        Modul Operasional SAVZ
+  const handleTabClick = (tabId: ActiveTab) => {
+    setActiveTab(tabId);
+    if (onCloseMobile) onCloseMobile();
+  };
+
+  const navContent = (
+    <div className="flex flex-col h-full bg-slate-900 border-r border-slate-800 select-none">
+      <div className="p-3.5 border-b border-slate-800 flex items-center justify-between">
+        <span className="text-xs font-bold text-amber-400 uppercase tracking-wider">
+          Modul Operasional SAVZ
+        </span>
+        {onCloseMobile && (
+          <button 
+            onClick={onCloseMobile}
+            className="md:hidden p-1.5 text-slate-400 hover:text-white rounded-lg bg-slate-800"
+            aria-label="Tutup menu"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        )}
       </div>
-      <nav className="flex-1 px-2 pb-4 space-y-1 overflow-y-auto">
+
+      <nav className="flex-1 px-2 py-3 space-y-1 overflow-y-auto">
         {visibleMenuItems.map((item) => {
           const Icon = item.icon;
           const isActive = activeTab === item.id;
           return (
             <button
               key={item.id}
-              onClick={() => setActiveTab(item.id as ActiveTab)}
-              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all ${
+              onClick={() => handleTabClick(item.id as ActiveTab)}
+              className={`w-full flex items-center gap-3 px-3.5 py-3 rounded-xl text-sm font-medium transition-all min-h-[44px] ${
                 isActive
-                  ? 'bg-amber-500 text-slate-950 font-semibold shadow-md shadow-amber-500/10'
-                  : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
+                  ? 'bg-amber-500 text-slate-950 font-bold shadow-md shadow-amber-500/10'
+                  : 'text-slate-300 hover:bg-slate-800/80 hover:text-white active:bg-slate-800'
               }`}
             >
-              <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-slate-950' : 'text-slate-400'}`} />
+              <Icon className={`w-5 h-5 shrink-0 ${isActive ? 'text-slate-950' : 'text-amber-400/80'}`} />
               <span className="truncate">{item.label}</span>
             </button>
           );
         })}
       </nav>
       
-      <div className="p-3 border-t border-slate-800/80 bg-slate-950/50 text-[11px] text-slate-500 flex items-center gap-2">
-        <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></div>
-        <span className="truncate">SAVZ.OFC ERP v1.0 • Custom Order</span>
+      <div className="p-3.5 border-t border-slate-800/80 bg-slate-950/60 text-[11px] text-slate-400 flex items-center gap-2">
+        <div className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></div>
+        <span className="truncate font-medium">SAVZ ERP Mobile • Custom Order</span>
       </div>
-    </aside>
+    </div>
+  );
+
+  return (
+    <>
+      {/* Desktop Fixed Sidebar */}
+      <aside className="hidden md:flex w-64 shrink-0 flex-col">
+        {navContent}
+      </aside>
+
+      {/* Mobile Drawer Slide-over */}
+      {isMobileOpen && (
+        <div className="fixed inset-0 z-50 md:hidden flex">
+          {/* Backdrop overlay */}
+          <div 
+            className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm transition-opacity" 
+            onClick={onCloseMobile}
+          />
+
+          {/* Drawer content */}
+          <div className="relative z-10 w-72 max-w-[85vw] h-full shadow-2xl animate-in slide-in-from-left duration-200">
+            {navContent}
+          </div>
+        </div>
+      )}
+    </>
   );
 };
+

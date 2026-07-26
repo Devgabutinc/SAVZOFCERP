@@ -388,7 +388,147 @@ export const SPKModule: React.FC = () => {
           </div>
         </div>
 
-        <div className="overflow-x-auto">
+        {/* Mobile Card List View (Visible on Mobile Devices) */}
+        <div className="block md:hidden divide-y divide-slate-800/80">
+          {filteredSPKs.length === 0 ? (
+            <div className="p-6 text-center text-xs text-slate-400">
+              <ClipboardList className="w-8 h-8 text-slate-600 mx-auto mb-2" />
+              <p className="font-semibold text-slate-300">
+                {!isAdmin
+                  ? `Belum ada dokumen SPK yang ditujukan untuk vendor "${currentVendorObj?.name || currentUser?.name || 'Anda'}".`
+                  : `Tidak ditemukan dokumen SPK untuk kriteria filter ini.`}
+              </p>
+            </div>
+          ) : (
+            filteredSPKs.map((spk) => (
+              <div key={spk.id} className="p-4 space-y-3 bg-slate-900/90 border-b border-slate-800">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <span className="font-mono text-xs font-black text-amber-400 bg-amber-500/10 border border-amber-500/20 px-2 py-0.5 rounded-md">
+                      {spk.spkNo}
+                    </span>
+                    <h3 className="font-extrabold text-white text-base mt-1.5 leading-snug">
+                      {spk.projectName}
+                    </h3>
+                    <p className="text-xs text-slate-300 font-medium">
+                      Vendor: <strong className="text-amber-300">{spk.vendorName}</strong> ({spk.vendorType})
+                    </p>
+                  </div>
+
+                  <div className="shrink-0 text-right">
+                    {userRole === 'Owner' ? (
+                      <select
+                        value={spk.status}
+                        onChange={(e) => {
+                          const newStatus = e.target.value as any;
+                          if (newStatus === 'Completed') {
+                            setClosingTarget({ projectId: spk.projectId, spkId: spk.id });
+                          } else {
+                            updateSPKStatus(spk.id, newStatus);
+                          }
+                        }}
+                        className={`text-xs font-bold px-2.5 py-1.5 rounded-full border cursor-pointer focus:outline-none ${
+                          spk.status === 'Completed' ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30' :
+                          spk.status === 'In Progress' ? 'bg-blue-500/20 text-blue-400 border-blue-500/30' :
+                          'bg-amber-500/20 text-amber-400 border-amber-500/30'
+                        }`}
+                      >
+                        <option value="Pending" className="bg-slate-900 text-white">Pending</option>
+                        <option value="In Progress" className="bg-slate-900 text-white">In Progress</option>
+                        <option value="Completed" className="bg-slate-900 text-white">Selesai</option>
+                      </select>
+                    ) : (
+                      <span className={`text-xs font-bold px-2.5 py-1 rounded-full border inline-block ${
+                        spk.status === 'Completed' ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30' :
+                        spk.status === 'In Progress' ? 'bg-blue-500/20 text-blue-400 border-blue-500/30' :
+                        'bg-amber-500/20 text-amber-400 border-amber-500/30'
+                      }`}>
+                        {spk.status}
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                {/* Specs & Items */}
+                <div className="bg-slate-950 p-2.5 rounded-xl border border-slate-800 text-xs space-y-1">
+                  <div className="text-slate-300 font-semibold">
+                    {spk.items.map(i => `${i.productName} (${i.qty} pcs)`).join(', ')}
+                  </div>
+                  <div className="text-[11px] text-slate-400">
+                    Material: {spk.items.map(i => i.material).join(', ')}
+                  </div>
+                </div>
+
+                {/* Budget, Deadline, & Payment Status */}
+                <div className="grid grid-cols-2 gap-2 text-xs">
+                  <div className="bg-slate-950/60 p-2 rounded-lg border border-slate-800">
+                    <span className="text-[10px] text-slate-400 uppercase font-semibold">Total Budget SPK</span>
+                    <div className="font-bold text-emerald-400 text-sm">{spk.totalBudget ? formatIDR(spk.totalBudget) : 'Rp 0'}</div>
+                    {spk.ratePerPcs && <div className="text-[10px] text-slate-400 font-mono">@{formatIDR(spk.ratePerPcs)}/pcs</div>}
+                  </div>
+
+                  <div className="bg-slate-950/60 p-2 rounded-lg border border-slate-800">
+                    <span className="text-[10px] text-slate-400 uppercase font-semibold">Deadline & Status</span>
+                    <div className="font-medium text-slate-200 mt-0.5">{spk.deadline}</div>
+                    <div className="mt-1">
+                      {spk.paymentStatus === 'Lunas' ? (
+                        <span className="text-[10px] font-bold text-emerald-400">✓ Lunas</span>
+                      ) : (spk.paidAmount || 0) > 0 ? (
+                        <span className="text-[10px] font-bold text-blue-300">Sebagian ({formatIDR(spk.paidAmount || 0)})</span>
+                      ) : (
+                        <span className="text-[10px] font-bold text-rose-400">Belum Dibayar</span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Mobile Touch Action Buttons */}
+                <div className="flex flex-wrap gap-2 pt-1">
+                  <button
+                    onClick={() => setPreviewingSPK(spk)}
+                    className="flex-1 min-h-[44px] py-2.5 px-3 bg-blue-600/20 hover:bg-blue-600/30 text-blue-300 border border-blue-500/30 text-xs font-bold rounded-xl flex items-center justify-center gap-1.5 transition-colors"
+                  >
+                    <Eye className="w-4 h-4" />
+                    <span>Lihat SPK</span>
+                  </button>
+
+                  <button
+                    onClick={() => generateSPKPDF(spk)}
+                    className="min-h-[44px] py-2.5 px-3 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-bold rounded-xl flex items-center justify-center gap-1.5 transition-colors"
+                  >
+                    <Printer className="w-4 h-4" />
+                    <span>PDF</span>
+                  </button>
+
+                  {isAdmin && spk.paymentStatus !== 'Lunas' && (
+                    <button
+                      onClick={() => openPaymentModal(spk)}
+                      className="w-full min-h-[44px] py-2.5 px-3 bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/30 text-xs font-bold rounded-xl flex items-center justify-center gap-1.5 transition-colors mt-1"
+                    >
+                      <DollarSign className="w-4 h-4" />
+                      <span>Bayar Vendor / Input Bukti</span>
+                    </button>
+                  )}
+
+                  {userRole === 'Owner' && (
+                    <a
+                      href={getWhatsAppLink(spk)}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="min-h-[44px] py-2.5 px-3 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-xl flex items-center justify-center gap-1.5 transition-colors"
+                    >
+                      <MessageSquare className="w-4 h-4" />
+                      <span>WA</span>
+                    </a>
+                  )}
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+
+        {/* Desktop Table View */}
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left text-sm text-slate-300">
             <thead className="bg-slate-950 text-xs text-slate-400 uppercase font-semibold border-b border-slate-800">
               <tr>

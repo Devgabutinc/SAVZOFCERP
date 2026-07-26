@@ -1,24 +1,23 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { useERP } from '../context/ERPContext';
 import { 
   Search, 
-  UserCheck, 
   Users, 
   LogOut, 
-  ShieldCheck, 
-  Database,
-  User
+  Menu
 } from 'lucide-react';
 import { UserRole } from '../types';
 
 interface HeaderProps {
   onOpenSearchModal: () => void;
   onOpenMasterAccountsModal: () => void;
+  onToggleMobileMenu?: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({ 
   onOpenSearchModal,
-  onOpenMasterAccountsModal
+  onOpenMasterAccountsModal,
+  onToggleMobileMenu
 }) => {
   const { 
     currentUser,
@@ -48,45 +47,55 @@ export const Header: React.FC<HeaderProps> = ({
 
   return (
     <header className="bg-slate-900 border-b border-slate-800 text-slate-100 sticky top-0 z-30 shadow-md">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2 sm:gap-4">
         
-        {/* Brand */}
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-500 to-orange-600 flex items-center justify-center font-black text-slate-950 text-xl tracking-wider shadow-inner shrink-0">
+        {/* Brand & Mobile Hamburger Toggle */}
+        <div className="flex items-center gap-2 sm:gap-3">
+          {onToggleMobileMenu && (
+            <button
+              onClick={onToggleMobileMenu}
+              className="md:hidden p-2 text-amber-400 hover:text-white bg-slate-800 hover:bg-slate-700 rounded-xl border border-slate-700 min-h-[40px] min-w-[40px] flex items-center justify-center transition-colors"
+              aria-label="Buka Menu"
+            >
+              <Menu className="w-5 h-5" />
+            </button>
+          )}
+
+          <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-br from-amber-500 to-orange-600 flex items-center justify-center font-black text-slate-950 text-lg sm:text-xl tracking-wider shadow-inner shrink-0">
             SZ
           </div>
           <div>
-            <div className="flex items-center gap-2">
-              <span className="font-black text-lg text-white tracking-tight">SAVZ.OFC</span>
-              <span className="text-[10px] uppercase font-bold tracking-widest bg-amber-500/20 text-amber-400 border border-amber-500/30 px-2 py-0.5 rounded">
-                SYSTEM
+            <div className="flex items-center gap-1.5 sm:gap-2">
+              <span className="font-black text-base sm:text-lg text-white tracking-tight">SAVZ.OFC</span>
+              <span className="text-[9px] sm:text-[10px] uppercase font-bold tracking-widest bg-amber-500/20 text-amber-400 border border-amber-500/30 px-1.5 py-0.5 rounded">
+                ERP
               </span>
             </div>
             <p className="text-xs text-slate-400 hidden sm:flex items-center gap-1.5">
               <span className={`w-2 h-2 rounded-full ${isFirebaseOnline ? 'bg-emerald-500 animate-pulse' : 'bg-rose-500'}`} />
-              <span className="text-emerald-400 font-medium">Firebase Online</span>
+              <span className="text-emerald-400 font-medium">Online</span>
             </p>
           </div>
         </div>
 
         {/* Global Search Bar Trigger */}
-        <div className="flex-1 max-w-md mx-2">
+        <div className="flex-1 max-w-xs sm:max-w-md mx-1 sm:mx-2">
           <div 
             onClick={onOpenSearchModal}
-            className="w-full bg-slate-800/80 hover:bg-slate-800 text-slate-300 px-3 py-1.5 rounded-xl border border-slate-700/80 flex items-center gap-2 text-sm cursor-pointer transition-colors shadow-inner"
+            className="w-full bg-slate-800/80 hover:bg-slate-800 text-slate-300 px-2.5 sm:px-3 py-1.5 rounded-xl border border-slate-700/80 flex items-center gap-2 text-xs sm:text-sm cursor-pointer transition-colors shadow-inner"
           >
             <Search className="w-4 h-4 text-slate-400 shrink-0" />
             <span className="truncate text-slate-400">
-              {searchQuery ? `Pencarian: "${searchQuery}"` : "Cari Project, Customer, No SPK, Quotation..."}
+              {searchQuery ? `"${searchQuery}"` : "Cari Project, SPK..."}
             </span>
             <kbd className="ml-auto hidden md:inline-block text-[10px] font-mono bg-slate-700 text-slate-300 px-1.5 py-0.5 rounded">
-              CTRL + K
+              CTRL+K
             </kbd>
           </div>
         </div>
 
         {/* User Info & Controls */}
-        <div className="flex items-center gap-2 sm:gap-3">
+        <div className="flex items-center gap-1.5 sm:gap-3">
           
           {/* Active User Badge */}
           {currentUser && (
@@ -107,7 +116,7 @@ export const Header: React.FC<HeaderProps> = ({
           {(currentUser?.role === 'Owner' || currentUser?.role === 'Finance') && (
             <button
               onClick={onOpenMasterAccountsModal}
-              className="flex items-center gap-2 bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/30 px-3 py-1.5 rounded-xl text-xs font-bold transition-all shadow-sm"
+              className="flex items-center gap-1.5 bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/30 px-2.5 py-1.5 rounded-xl text-xs font-bold transition-all shadow-sm"
               title="Kelola Master Akun Konveksi & Karyawan"
             >
               <Users className="w-4 h-4 text-amber-400 shrink-0" />
@@ -118,7 +127,7 @@ export const Header: React.FC<HeaderProps> = ({
           {/* Logout Button */}
           <button
             onClick={logoutUser}
-            className="flex items-center gap-1.5 bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/30 px-3 py-1.5 rounded-xl text-xs font-bold transition-colors"
+            className="flex items-center gap-1.5 bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/30 px-2.5 py-1.5 rounded-xl text-xs font-bold transition-colors min-h-[36px]"
             title="Keluar / Logout Akun"
           >
             <LogOut className="w-4 h-4 text-rose-400 shrink-0" />
@@ -130,3 +139,4 @@ export const Header: React.FC<HeaderProps> = ({
     </header>
   );
 };
+

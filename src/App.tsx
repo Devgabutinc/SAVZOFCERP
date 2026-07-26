@@ -25,6 +25,7 @@ const MainLayout: React.FC = () => {
   const [activeTab, setActiveTab] = useState<string>('dashboard');
   const [isSearchModalOpen, setIsSearchModalOpen] = useState(false);
   const [isMasterAccountsOpen, setIsMasterAccountsOpen] = useState(false);
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
   const isRestrictedWorker = currentUser && ['Karyawan Jahit', 'Karyawan Sablon', 'Karyawan Bordir', 'Vendor'].includes(currentUser.role);
 
@@ -41,6 +42,7 @@ const MainLayout: React.FC = () => {
       return;
     }
     setActiveTab(tab);
+    setIsMobileMenuOpen(false);
   };
 
   // If user is logged out, display dedicated Login Screen
@@ -55,14 +57,20 @@ const MainLayout: React.FC = () => {
       <Header 
         onOpenSearchModal={() => setIsSearchModalOpen(true)}
         onOpenMasterAccountsModal={() => setIsMasterAccountsOpen(true)}
+        onToggleMobileMenu={() => setIsMobileMenuOpen(prev => !prev)}
       />
 
       <div className="flex-1 flex overflow-hidden">
         {/* Left Sidebar */}
-        <Sidebar activeTab={activeTab as any} setActiveTab={handleNavigate as any} />
+        <Sidebar 
+          activeTab={activeTab as any} 
+          setActiveTab={handleNavigate as any} 
+          isMobileOpen={isMobileMenuOpen}
+          onCloseMobile={() => setIsMobileMenuOpen(false)}
+        />
 
         {/* Main Workspace Content Area */}
-        <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full">
+        <main className="flex-1 overflow-y-auto p-3 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full">
           {!isRestrictedWorker && activeTab === 'dashboard' && <Dashboard onNavigate={handleNavigate} />}
           {!isRestrictedWorker && activeTab === 'quotations' && <QuotationModule onNavigate={handleNavigate} />}
           {!isRestrictedWorker && activeTab === 'projects' && <ProjectManagement onNavigate={handleNavigate} />}

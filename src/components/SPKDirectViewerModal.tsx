@@ -74,35 +74,55 @@ export const SPKDirectViewerModal: React.FC = () => {
         {/* Action Toolbar */}
         <div className="p-3 bg-slate-950/40 border-b border-slate-800/80 flex flex-wrap items-center justify-between gap-2 text-xs">
           <div className="flex items-center gap-2 text-slate-400">
-            <FileText className="w-4 h-4 text-emerald-400" />
-            <span>Dokumen PDF Resmi SAVZ.OFC tersimpan di Database</span>
+            <FileText className="w-4 h-4 text-emerald-400 shrink-0" />
+            <span className="hidden sm:inline">Dokumen PDF Resmi SAVZ.OFC tersimpan di Database</span>
+            <span className="sm:hidden font-semibold text-white">SPK #{activeSPK.spkNo}</span>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
             <button
               onClick={handleCopyLink}
-              className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-lg inline-flex items-center gap-1.5 font-medium transition-colors"
+              className="flex-1 sm:flex-none min-h-[40px] px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-xl inline-flex items-center justify-center gap-1.5 font-medium transition-colors"
             >
-              {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <ExternalLink className="w-3.5 h-3.5 text-slate-400" />}
-              <span>{copied ? 'Link Tersalin!' : 'Salin Link SPK'}</span>
+              {copied ? <Check className="w-4 h-4 text-emerald-400" /> : <ExternalLink className="w-4 h-4 text-slate-400" />}
+              <span>{copied ? 'Tersalin!' : 'Salin Link'}</span>
             </button>
 
             <button
               onClick={() => downloadSPKPDF(activeSPK)}
-              className="px-3 py-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded-lg inline-flex items-center gap-1.5 shadow-sm transition-colors"
+              className="flex-1 sm:flex-none min-h-[40px] px-3 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded-xl inline-flex items-center justify-center gap-1.5 shadow-sm transition-colors"
             >
-              <Download className="w-3.5 h-3.5" />
-              <span>Download PDF SPK</span>
+              <Download className="w-4 h-4" />
+              <span>Download PDF</span>
             </button>
           </div>
         </div>
 
-        {/* PDF Viewer Canvas / Iframe */}
-        <div className="flex-1 bg-slate-950 p-2 overflow-hidden flex items-center justify-center min-h-[450px]">
+        {/* PDF Viewer Canvas / Iframe & Mobile Helper */}
+        <div className="flex-1 bg-slate-950 p-2 overflow-hidden flex flex-col items-center justify-center min-h-[350px] sm:min-h-[500px]">
+          <div className="sm:hidden w-full mb-2 bg-amber-500/10 border border-amber-500/30 p-2.5 rounded-xl text-center">
+            <p className="text-xs text-amber-300 font-semibold">Tampilan Mobile Device</p>
+            <p className="text-[11px] text-slate-400 mt-0.5">Jika PDF tidak tampil otomatis di browser HP Anda, klik tombol di bawah:</p>
+            <button
+              onClick={() => {
+                const win = window.open();
+                if (win) {
+                  win.document.write(`<iframe src="${pdfUri}" frameborder="0" style="border:0; top:0px; left:0px; bottom:0px; right:0px; width:100%; height:100%;" allowfullscreen></iframe>`);
+                } else {
+                  downloadSPKPDF(activeSPK);
+                }
+              }}
+              className="mt-2 w-full py-2 bg-amber-500 text-slate-950 font-bold text-xs rounded-lg inline-flex items-center justify-center gap-1.5"
+            >
+              <ExternalLink className="w-4 h-4" />
+              <span>Buka PDF di Tab Baru</span>
+            </button>
+          </div>
+
           {pdfUri ? (
             <iframe 
               src={pdfUri} 
-              className="w-full h-full min-h-[500px] rounded-xl border border-slate-800"
+              className="w-full h-full min-h-[350px] sm:min-h-[500px] rounded-xl border border-slate-800"
               title={`SPK PDF ${activeSPK.spkNo}`}
             />
           ) : (
