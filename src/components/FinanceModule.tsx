@@ -74,12 +74,29 @@ export const FinanceModule: React.FC = () => {
   const [catFormType, setCatFormType] = useState<'INCOME' | 'EXPENSE'>('EXPENSE');
   const [catFormDesc, setCatFormDesc] = useState('');
 
-  // Payment Form (Penerimaan Customer)
+  // Payment Form (Penerimaan Customer & Pemasukan Lainnya)
   const [paymentProjectId, setPaymentProjectId] = useState('');
+  const [paymentCategory, setPaymentCategory] = useState<string>('DP Customer');
   const [paymentType, setPaymentType] = useState<'DP' | 'PELUNASAN'>('DP');
   const [paymentAmount, setPaymentAmount] = useState<number>(0);
   const [paymentAccount, setPaymentAccount] = useState<string>(bankAccounts[0]?.name || 'Bank BCA Utama');
+  const [paymentNotes, setPaymentNotes] = useState<string>('');
   const [paymentAttachmentUrl, setPaymentAttachmentUrl] = useState<string>('');
+
+  // Helper to determine if a transaction is income
+  const isIncomeTx = (tx: FinanceTransaction) => {
+    if (tx.type === 'INCOME_DP' || tx.type === 'INCOME_PELUNASAN') return true;
+    if (tx.type?.startsWith('INCOME')) return true;
+    const incomeCategoryNames = [
+      'DP Customer', 
+      'Pelunasan Customer', 
+      'Penjualan Sisa Kain / Perca', 
+      'Suntikan Modal / Investasi Owner', 
+      'Pemasukan Lain-lain'
+    ];
+    if (incomeCategoryNames.includes(tx.category)) return true;
+    return transactionCategories.some(c => c.type === 'INCOME' && c.name === tx.category);
+  };
 
   // Transfer Form (Pindah Dompet / Tarik Tunai)
   const [transferFromAccount, setTransferFromAccount] = useState<string>(bankAccounts[0]?.name || 'Bank BCA Utama');
@@ -125,7 +142,7 @@ export const FinanceModule: React.FC = () => {
     let balance = bankObj ? (bankObj.initialBalance || 0) : 0;
 
     financeTransactions.forEach(t => {
-      if (t.type === 'INCOME_DP' || t.type === 'INCOME_PELUNASAN') {
+      if (isIncomeTx(t)) {
         if (t.account === accountName) balance += t.amount;
       } else if (t.type === 'TRANSFER') {
         if (t.account === accountName) balance -= t.amount;      // Source account
@@ -138,11 +155,23 @@ export const FinanceModule: React.FC = () => {
     return balance;
   };
 
-  const handleSelectPaymentProject = (pId: string) => {
+  const handleSelectPaymentCategory = (catName: string) => {
+    setPaymentCategory(catName);
+    if (catName === 'DP Customer') {
+      setPaymentType('DP');
+      if (paymentProjectId) handleSelectPaymentProject(paymentProjectId, 'DP');
+    } else if (catName === 'Pelunasan Customer') {
+      setPaymentType('PELUNASAN');
+      if (paymentProjectId) handleSelectPaymentProject(paymentProjectId, 'PELUNASAN');
+    }
+  };
+
+  const handleSelectPaymentProject = (pId: string, overrideType?: 'DP' | 'PELUNASAN') => {
     setPaymentProjectId(pId);
+    const pType = overrideType || paymentType;
     const proj = projects.find(p => p.id === pId);
     if (proj) {
-      if (paymentType === 'DP') {
+      if (pType === 'DP') {
         setPaymentAmount(Math.round(proj.totalSellingPrice * 0.5));
       } else {
         const remaining = proj.totalSellingPrice - (proj.paidDP || 0) - (proj.paidFinal || 0);
@@ -153,17 +182,52 @@ export const FinanceModule: React.FC = () => {
 
   const handleExecutePayment = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!paymentProjectId) return;
+    if (paymentAmount <= 0) {
+      alert('Masukkan nominal pemasukan yang valid!');
+      return;
+    }
 
     const date = new Date().toISOString().split('T')[0];
-    if (paymentType === 'DP') {
-      recordDPPayment(paymentProjectId, paymentAmount, paymentAccount, date, 'Pembayaran DP Customer', paymentAttachmentUrl);
+    const selectedProj = projects.find(p => p.id === paymentProjectId);
+
+    if (paymentCategory === 'DP Customer' && paymentProjectId) {
+      recordDPPayment(
+        paymentProjectId, 
+        paymentAmount, 
+        paymentAccount as any, 
+        date, 
+        paymentNotes || `Pembayaran DP Customer (${selectedProj?.projectName || ''})`, 
+        paymentAttachmentUrl
+      );
+    } else if (paymentCategory === 'Pelunasan Customer' && paymentProjectId) {
+      recordFinalPayment(
+        paymentProjectId, 
+        paymentAmount, 
+        paymentAccount as any, 
+        date, 
+        paymentNotes || `Pembayaran Pelunasan Customer (${selectedProj?.projectName || ''})`, 
+        paymentAttachmentUrl
+      );
     } else {
-      recordFinalPayment(paymentProjectId, paymentAmount, paymentAccount, date, 'Pembayaran Pelunasan Customer', paymentAttachmentUrl);
+      // Non-project income OR custom income categories (e.g. Suntikan Modal / Investasi Owner, Penjualan Perca, etc.)
+      addFinanceTransaction({
+        date,
+        projectId: paymentProjectId || undefined,
+        projectName: selectedProj?.projectName,
+        type: 'INCOME_DP',
+        category: paymentCategory,
+        amount: paymentAmount,
+        account: paymentAccount,
+        notes: paymentNotes || `Pemasukan: ${paymentCategory}`,
+        paymentStatus: 'Lunas',
+        attachmentUrl: paymentAttachmentUrl,
+      });
     }
 
     setIsPaymentModalOpen(false);
     setPaymentAttachmentUrl('');
+    setPaymentNotes('');
+    setPaymentAmount(0);
   };
 
   const handleCreateTxSubmit = (e: React.FormEvent) => {
@@ -334,8 +398,8 @@ export const FinanceModule: React.FC = () => {
 
     if (!matchesSearch) return false;
 
-    if (filterType === 'income') return tx.type === 'INCOME_DP' || tx.type === 'INCOME_PELUNASAN';
-    if (filterType === 'expense') return tx.type !== 'INCOME_DP' && tx.type !== 'INCOME_PELUNASAN' && tx.type !== 'TRANSFER';
+    if (filterType === 'income') return isIncomeTx(tx);
+    if (filterType === 'expense') return !isIncomeTx(tx) && tx.type !== 'TRANSFER';
     if (filterType === 'transfer') return tx.type === 'TRANSFER';
 
     return true;
@@ -383,10 +447,10 @@ export const FinanceModule: React.FC = () => {
 
           <button
             onClick={() => setIsPaymentModalOpen(true)}
-            className="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-3 py-2 rounded-xl transition-colors text-xs shadow-md"
+            className="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-3.5 py-2 rounded-xl transition-colors text-xs shadow-md"
           >
             <DollarSign className="w-3.5 h-3.5" />
-            <span>Terima Pembayaran</span>
+            <span>Catat Pemasukan / Terima Pembayaran</span>
           </button>
 
           <button
@@ -591,7 +655,7 @@ export const FinanceModule: React.FC = () => {
                 </tr>
               ) : (
                 filteredTransactions.map((tx) => {
-                  const isIncome = tx.type === 'INCOME_DP' || tx.type === 'INCOME_PELUNASAN';
+                  const isIncome = isIncomeTx(tx);
                   const isTransfer = tx.type === 'TRANSFER';
 
                   return (
@@ -809,7 +873,7 @@ export const FinanceModule: React.FC = () => {
                 <div className="text-xl font-extrabold text-emerald-400 mt-1">
                   {formatIDR(
                     financeTransactions
-                      .filter(t => t.type === 'INCOME_DP' || t.type === 'INCOME_PELUNASAN')
+                      .filter(t => isIncomeTx(t))
                       .reduce((sum, t) => sum + t.amount, 0)
                   )}
                 </div>
@@ -820,7 +884,7 @@ export const FinanceModule: React.FC = () => {
                 <div className="text-xl font-extrabold text-rose-400 mt-1">
                   {formatIDR(
                     financeTransactions
-                      .filter(t => t.type !== 'INCOME_DP' && t.type !== 'INCOME_PELUNASAN' && t.type !== 'TRANSFER')
+                      .filter(t => !isIncomeTx(t) && t.type !== 'TRANSFER')
                       .reduce((sum, t) => sum + t.amount, 0)
                   )}
                 </div>
@@ -1124,27 +1188,58 @@ export const FinanceModule: React.FC = () => {
         </div>
       )}
 
-      {/* Receive Customer Payment Modal */}
+      {/* Receive Customer Payment / Income Modal */}
       {isPaymentModalOpen && (
         <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-md shadow-2xl p-6 space-y-4">
             <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-              <h3 className="font-bold text-white text-base">Terima Pembayaran Customer</h3>
+              <h3 className="font-bold text-white text-base flex items-center gap-2">
+                <ArrowUpRight className="w-5 h-5 text-emerald-400" />
+                Catat Pemasukan / Terima Pembayaran
+              </h3>
               <button onClick={() => setIsPaymentModalOpen(false)} className="text-slate-400 hover:text-white">
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <form onSubmit={handleExecutePayment} className="space-y-4">
+            <form onSubmit={handleExecutePayment} className="space-y-3.5">
               <div>
-                <label className="block text-xs text-slate-400 mb-1">Pilih Project</label>
+                <label className="block text-xs font-semibold text-slate-300 mb-1">
+                  Kategori Pemasukan *
+                </label>
                 <select
-                  required
+                  value={paymentCategory}
+                  onChange={(e) => handleSelectPaymentCategory(e.target.value)}
+                  className="w-full bg-slate-950 border border-slate-700 text-white rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-emerald-500 font-bold text-emerald-400"
+                >
+                  {transactionCategories
+                    .filter(c => c.type === 'INCOME')
+                    .map(c => (
+                      <option key={c.id} value={c.name}>{c.name}</option>
+                    ))}
+                  {/* Fallback default categories if empty */}
+                  {transactionCategories.filter(c => c.type === 'INCOME').length === 0 && (
+                    <>
+                      <option value="DP Customer">DP Customer</option>
+                      <option value="Pelunasan Customer">Pelunasan Customer</option>
+                      <option value="Penjualan Sisa Kain / Perca">Penjualan Sisa Kain / Perca</option>
+                      <option value="Suntikan Modal / Investasi Owner">Suntikan Modal / Investasi Owner</option>
+                      <option value="Pemasukan Lain-lain">Pemasukan Lain-lain</option>
+                    </>
+                  )}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs text-slate-400 mb-1">
+                  Hubungkan ke Project {(paymentCategory === 'DP Customer' || paymentCategory === 'Pelunasan Customer') ? '(Sangat Direkomendasikan)' : '(Opsional)'}
+                </label>
+                <select
                   value={paymentProjectId}
                   onChange={(e) => handleSelectPaymentProject(e.target.value)}
                   className="w-full bg-slate-950 border border-slate-700 text-white rounded-lg px-3 py-2 text-sm focus:outline-none"
                 >
-                  <option value="">-- Pilih Project --</option>
+                  <option value="">-- Tanpa Project / Non-Project --</option>
                   {projects.map(p => (
                     <option key={p.id} value={p.id}>{p.projectName} ({p.customerName})</option>
                   ))}
@@ -1152,21 +1247,6 @@ export const FinanceModule: React.FC = () => {
               </div>
 
               <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs text-slate-400 mb-1">Tipe Pembayaran</label>
-                  <select
-                    value={paymentType}
-                    onChange={(e) => {
-                      setPaymentType(e.target.value as any);
-                      if (paymentProjectId) handleSelectPaymentProject(paymentProjectId);
-                    }}
-                    className="w-full bg-slate-950 border border-slate-700 text-white rounded-lg px-3 py-2 text-sm focus:outline-none font-semibold"
-                  >
-                    <option value="DP">DP (Uang Muka 50%)</option>
-                    <option value="PELUNASAN">Pelunasan Final (100%)</option>
-                  </select>
-                </div>
-
                 <div>
                   <label className="block text-xs text-slate-400 mb-1">Rekening Tujuan</label>
                   <select
@@ -1181,16 +1261,35 @@ export const FinanceModule: React.FC = () => {
                     ))}
                   </select>
                 </div>
+
+                <div>
+                  <label className="block text-xs text-slate-400 mb-1">Nominal (Rp) *</label>
+                  <input
+                    type="number"
+                    required
+                    min={1}
+                    value={paymentAmount || ''}
+                    onChange={(e) => setPaymentAmount(Number(e.target.value))}
+                    placeholder="Contoh: 5000000"
+                    className="w-full bg-slate-950 border border-slate-700 text-white rounded-lg px-3 py-2 text-sm focus:outline-none font-bold text-emerald-400"
+                  />
+                </div>
               </div>
 
               <div>
-                <label className="block text-xs text-slate-400 mb-1">Nominal Pembayaran (Rp)</label>
+                <label className="block text-xs text-slate-400 mb-1">Catatan / Keterangan</label>
                 <input
-                  type="number"
-                  required
-                  value={paymentAmount}
-                  onChange={(e) => setPaymentAmount(Number(e.target.value))}
-                  className="w-full bg-slate-950 border border-slate-700 text-white rounded-lg px-3 py-2 text-sm focus:outline-none font-bold text-emerald-400"
+                  type="text"
+                  placeholder={
+                    paymentCategory === 'Suntikan Modal / Investasi Owner'
+                      ? 'Contoh: Tambahan kas modal usaha dari Owner Fakhri...'
+                      : paymentCategory === 'Penjualan Sisa Kain / Perca'
+                      ? 'Contoh: Hasil penjualan sisa kain perca 20kg...'
+                      : 'Contoh: Pembayaran DP / Pelunasan / Pemasukan...'
+                  }
+                  value={paymentNotes}
+                  onChange={(e) => setPaymentNotes(e.target.value)}
+                  className="w-full bg-slate-950 border border-slate-700 text-white rounded-lg px-3 py-2 text-xs focus:outline-none"
                 />
               </div>
 
@@ -1220,9 +1319,10 @@ export const FinanceModule: React.FC = () => {
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs rounded-xl shadow-md"
+                  className="px-5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs rounded-xl shadow-md inline-flex items-center gap-1.5"
                 >
-                  Simpan Pembayaran
+                  <ArrowUpRight className="w-4 h-4" />
+                  <span>Simpan Pemasukan</span>
                 </button>
               </div>
             </form>
@@ -1492,7 +1592,7 @@ export const FinanceModule: React.FC = () => {
                 </thead>
                 <tbody>
                   {financeTransactions.map(t => {
-                    const isIncome = t.type === 'INCOME_DP' || t.type === 'INCOME_PELUNASAN';
+                    const isIncome = isIncomeTx(t);
                     return (
                       <tr key={t.id} className="border-b border-slate-100">
                         <td className="p-2">{t.date}</td>

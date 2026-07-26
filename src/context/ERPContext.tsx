@@ -838,16 +838,31 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const addTransactionCategory = async (cat: Omit<TransactionCategory, 'id'>): Promise<TransactionCategory> => {
     const id = 'cat-' + Date.now();
     const newCat: TransactionCategory = { ...cat, id };
-    await setDoc(doc(db, 'transactionCategories', id), sanitizeForFirestore(newCat));
+    setTransactionCategories(prev => [...prev.filter(c => c.id !== id), newCat]);
+    try {
+      await setDoc(doc(db, 'transactionCategories', id), sanitizeForFirestore(newCat));
+    } catch (e) {
+      console.error('Error adding category to Firestore:', e);
+    }
     return newCat;
   };
 
   const updateTransactionCategory = async (id: string, updates: Partial<TransactionCategory>) => {
-    await updateDoc(doc(db, 'transactionCategories', id), sanitizeForFirestore(updates));
+    setTransactionCategories(prev => prev.map(c => c.id === id ? { ...c, ...updates } : c));
+    try {
+      await updateDoc(doc(db, 'transactionCategories', id), sanitizeForFirestore(updates));
+    } catch (e) {
+      console.error('Error updating category in Firestore:', e);
+    }
   };
 
   const deleteTransactionCategory = async (id: string) => {
-    await deleteDoc(doc(db, 'transactionCategories', id));
+    setTransactionCategories(prev => prev.filter(c => c.id !== id));
+    try {
+      await deleteDoc(doc(db, 'transactionCategories', id));
+    } catch (e) {
+      console.error('Error deleting category from Firestore:', e);
+    }
   };
 
   const recordTransfer = (
