@@ -9,8 +9,29 @@ import {
   SPK, 
   BOMItem,
   UserAccount,
-  BankAccount
+  BankAccount,
+  TransactionCategory
 } from './types';
+
+export const initialTransactionCategories: TransactionCategory[] = [
+  // Income Categories
+  { id: 'cat-inc-1', name: 'DP Customer', type: 'INCOME', description: 'Penerimaan Uang Muka Pesanan Project', isSystem: true },
+  { id: 'cat-inc-2', name: 'Pelunasan Customer', type: 'INCOME', description: 'Pelunasan Final Pesanan Project', isSystem: true },
+  { id: 'cat-inc-3', name: 'Penjualan Sisa Kain / Perca', type: 'INCOME', description: 'Hasil Penjualan Sisa Bahan/Limbah Kain' },
+  { id: 'cat-inc-4', name: 'Suntikan Modal / Investasi Owner', type: 'INCOME', description: 'Tambahan Kas Modal Usaha dari Owner' },
+  { id: 'cat-inc-5', name: 'Pemasukan Lain-lain', type: 'INCOME', description: 'Pendapatan Diluar Operasional Utama' },
+
+  // Expense Categories
+  { id: 'cat-exp-1', name: 'Pembelian Material & Kain', type: 'EXPENSE', description: 'Pembelian Kain, Aksesoris & Bahan Baku', isSystem: true },
+  { id: 'cat-exp-2', name: 'Upah Vendor Jahit', type: 'EXPENSE', description: 'Pembayaran Maklon / SPK Jahit', isSystem: true },
+  { id: 'cat-exp-3', name: 'Upah Vendor Bordir', type: 'EXPENSE', description: 'Pembayaran Maklon / SPK Bordir', isSystem: true },
+  { id: 'cat-exp-4', name: 'Upah Sablon', type: 'EXPENSE', description: 'Pembayaran / Upah Sablon', isSystem: true },
+  { id: 'cat-exp-5', name: 'Biaya Operasional & Usaha', type: 'EXPENSE', description: 'Listrik, Internet, Konsumsi, Maintenance', isSystem: true },
+  { id: 'cat-exp-6', name: 'Sewa Tempat & Workshop', type: 'EXPENSE', description: 'Sewa Gedung / Ruko / Workshop' },
+  { id: 'cat-exp-7', name: 'Gaji Staff & Karyawan', type: 'EXPENSE', description: 'Gaji Tetap Admin, Sales, Staff Operational' },
+  { id: 'cat-exp-8', name: 'Ongkir & Pengiriman Cargo', type: 'EXPENSE', description: 'Biaya Expedisi & Delivery Ke Customer', isSystem: true },
+  { id: 'cat-exp-9', name: 'Pengeluaran Lain-lain', type: 'EXPENSE', description: 'Biaya Tak Terduga Lainnya' },
+];
 
 export const initialBankAccounts: BankAccount[] = [
   {

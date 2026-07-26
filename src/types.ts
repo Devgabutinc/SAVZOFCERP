@@ -239,13 +239,21 @@ export interface BankAccount {
   createdAt?: string;
 }
 
+export interface TransactionCategory {
+  id: string;
+  name: string;
+  type: 'INCOME' | 'EXPENSE';
+  description?: string;
+  isSystem?: boolean;
+}
+
 export interface FinanceTransaction {
   id: string;
   date: string;
   projectId?: string;
   projectName?: string;
   type: FinanceTransactionType;
-  category: 'DP Customer' | 'Pelunasan Customer' | 'Pembelian Material' | 'Upah Vendor' | 'Biaya Operasional' | 'Ongkir' | 'Transfer Antar Rekening / Pindah Dompet';
+  category: string; // Flexible string to support custom categories from TransactionCategory master
   amount: number;
   account: string;           // Sumber Rekening / Rekening Terkait
   toAccount?: string;         // Rekening Tujuan (Khusus Tipe TRANSFER)

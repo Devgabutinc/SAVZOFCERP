@@ -24,7 +24,11 @@ import {
   ShieldCheck,
   TrendingDown,
   Calendar,
-  Sparkles
+  Sparkles,
+  Printer,
+  FileText,
+  ArrowUpRight,
+  ArrowDownRight
 } from 'lucide-react';
 
 export const HPPCalculator: React.FC = () => {
@@ -42,10 +46,15 @@ export const HPPCalculator: React.FC = () => {
   const sheetsConfig = (useERP() as any).sheetsConfig;
   const syncWithSheets = (useERP() as any).syncWithSheets;
 
-  const [activeMainTab, setActiveMainTab] = useState<'project-profit' | 'laba-rugi' | 'neraca-aset' | 'evaluasi-owner'>('project-profit');
+  const [activeMainTab, setActiveMainTab] = useState<'project-profit' | 'laba-rugi' | 'neraca-aset' | 'evaluasi-owner' | 'arus-kas'>('project-profit');
   const [selectedStatusFilter, setSelectedStatusFilter] = useState<string>('ALL');
   const [selectedDetailProjectId, setSelectedDetailProjectId] = useState<string | null>(null);
   const [selectedMonthFilter, setSelectedMonthFilter] = useState<string>('ALL');
+
+  // PDF Export Printable Modal state
+  const [isPrintModalOpen, setIsPrintModalOpen] = useState(false);
+  const [printType, setPrintType] = useState<'SUMMARY' | 'PROJECT' | 'CASHFLOW'>('SUMMARY');
+  const [printProjectId, setPrintProjectId] = useState<string | null>(null);
 
   // Quick Add Expense Modal State inside Detail View
   const [isExpenseModalOpen, setIsExpenseModalOpen] = useState(false);
@@ -55,6 +64,21 @@ export const HPPCalculator: React.FC = () => {
   const [expenseNotes, setExpenseNotes] = useState('');
 
   const reports = getAllProjectsProfitReports();
+
+  // Cash Flow Calculations
+  const bankAccounts = (useERP() as any).bankAccounts || [];
+  
+  const cashInTransactions = financeTransactions.filter(
+    t => t.type === 'INCOME_DP' || t.type === 'INCOME_PELUNASAN' || t.category?.includes('Pemasukan') || t.category?.includes('DP') || t.category?.includes('Pelunasan') || t.category?.includes('Modal')
+  );
+
+  const cashOutTransactions = financeTransactions.filter(
+    t => t.type !== 'INCOME_DP' && t.type !== 'INCOME_PELUNASAN' && t.type !== 'TRANSFER' && !t.category?.includes('Pemasukan') && !t.category?.includes('DP') && !t.category?.includes('Pelunasan') && !t.category?.includes('Modal')
+  );
+
+  const totalCashIn = cashInTransactions.reduce((sum, t) => sum + t.amount, 0);
+  const totalCashOut = cashOutTransactions.reduce((sum, t) => sum + t.amount, 0);
+  const netOperatingCashFlow = totalCashIn - totalCashOut;
 
   const filteredReports = selectedStatusFilter === 'ALL'
     ? reports
@@ -194,7 +218,18 @@ export const HPPCalculator: React.FC = () => {
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            onClick={() => {
+              setPrintType(activeMainTab === 'arus-kas' ? 'CASHFLOW' : 'SUMMARY');
+              setIsPrintModalOpen(true);
+            }}
+            className="inline-flex items-center gap-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold px-3.5 py-2 rounded-xl transition-colors text-xs shadow-md"
+          >
+            <Printer className="w-4 h-4" />
+            <span>Export PDF Laporan</span>
+          </button>
+
           <button
             onClick={handleExportCSV}
             className="inline-flex items-center gap-2 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-semibold px-3.5 py-2 rounded-xl transition-colors text-xs"
@@ -242,6 +277,18 @@ export const HPPCalculator: React.FC = () => {
         </button>
 
         <button
+          onClick={() => setActiveMainTab('arus-kas')}
+          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap ${
+            activeMainTab === 'arus-kas'
+              ? 'bg-amber-500 text-slate-950 shadow-md'
+              : 'text-slate-400 hover:text-white hover:bg-slate-800/50'
+          }`}
+        >
+          <Wallet className="w-4 h-4 text-emerald-400" />
+          <span>3. Laporan Arus Kas (Cash Flow)</span>
+        </button>
+
+        <button
           onClick={() => setActiveMainTab('neraca-aset')}
           className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap ${
             activeMainTab === 'neraca-aset'
@@ -250,7 +297,7 @@ export const HPPCalculator: React.FC = () => {
           }`}
         >
           <Scale className="w-4 h-4" />
-          <span>3. Neraca & Posisi Aset</span>
+          <span>4. Neraca & Posisi Aset</span>
         </button>
 
         <button
@@ -262,7 +309,7 @@ export const HPPCalculator: React.FC = () => {
           }`}
         >
           <Award className="w-4 h-4 text-emerald-400" />
-          <span>4. Evaluasi Bulanan Owner</span>
+          <span>5. Evaluasi Bulanan Owner</span>
         </button>
       </div>
 
@@ -512,7 +559,130 @@ export const HPPCalculator: React.FC = () => {
         </div>
       )}
 
-      {/* TAB 3: NERACA & POSISI ASET (BALANCE SHEET & WORKING CAPITAL) */}
+      {/* TAB: LAPORAN ARUS KAS (CASH FLOW STATEMENT) */}
+      {activeMainTab === 'arus-kas' && (
+        <div className="space-y-6">
+          <div className="bg-slate-900 p-6 rounded-2xl border border-slate-800 space-y-6">
+            <div className="border-b border-slate-800 pb-4 flex items-center justify-between flex-wrap gap-3">
+              <div>
+                <h2 className="text-lg font-bold text-white flex items-center gap-2">
+                  <Wallet className="w-5 h-5 text-emerald-400" />
+                  Laporan Arus Kas Operasional (Cash Flow Statement)
+                </h2>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Arus Kas Masuk (Penerimaan DP & Pelunasan) vs Arus Kas Keluar (Bahan Baku, Vendor SPK, Operasional).
+                </p>
+              </div>
+
+              <button
+                onClick={() => {
+                  setPrintType('CASHFLOW');
+                  setIsPrintModalOpen(true);
+                }}
+                className="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-3 py-1.5 rounded-xl transition-colors text-xs shadow-md"
+              >
+                <Printer className="w-4 h-4" />
+                <span>Cetak PDF Arus Kas</span>
+              </button>
+            </div>
+
+            {/* Cash Flow Metric Summary Cards */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="bg-slate-950 p-4 rounded-xl border border-slate-800">
+                <div className="flex items-center justify-between text-xs font-semibold text-slate-400 uppercase">
+                  <span>Total Arus Kas Masuk (In)</span>
+                  <ArrowUpRight className="w-4 h-4 text-emerald-400" />
+                </div>
+                <div className="text-2xl font-black text-emerald-400 mt-1">{formatIDR(totalCashIn)}</div>
+                <div className="text-[11px] text-slate-500 mt-1">{cashInTransactions.length} Transaksi Penerimaan</div>
+              </div>
+
+              <div className="bg-slate-950 p-4 rounded-xl border border-slate-800">
+                <div className="flex items-center justify-between text-xs font-semibold text-slate-400 uppercase">
+                  <span>Total Arus Kas Keluar (Out)</span>
+                  <ArrowDownRight className="w-4 h-4 text-rose-400" />
+                </div>
+                <div className="text-2xl font-black text-rose-400 mt-1">{formatIDR(totalCashOut)}</div>
+                <div className="text-[11px] text-slate-500 mt-1">{cashOutTransactions.length} Transaksi Pengeluaran</div>
+              </div>
+
+              <div className="bg-slate-950 p-4 rounded-xl border border-slate-800">
+                <div className="flex items-center justify-between text-xs font-semibold text-slate-400 uppercase">
+                  <span>Arus Kas Bersih (Net Cash)</span>
+                  <Wallet className="w-4 h-4 text-amber-400" />
+                </div>
+                <div className={`text-2xl font-black mt-1 ${netOperatingCashFlow >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                  {formatIDR(netOperatingCashFlow)}
+                </div>
+                <div className="text-[11px] text-slate-500 mt-1">Net Operating Cash Balance</div>
+              </div>
+            </div>
+
+            {/* Cash In & Cash Out Tables */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              {/* Cash In List */}
+              <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-3">
+                <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+                  <h3 className="font-bold text-white text-sm flex items-center gap-1.5 text-emerald-400">
+                    <ArrowUpRight className="w-4 h-4" />
+                    Rincian Penerimaan (Cash In)
+                  </h3>
+                  <span className="text-xs font-bold text-emerald-400">{formatIDR(totalCashIn)}</span>
+                </div>
+
+                <div className="space-y-2 max-h-80 overflow-y-auto">
+                  {cashInTransactions.length === 0 ? (
+                    <p className="text-xs text-slate-500 italic p-2">Belum ada transaksi penerimaan kas.</p>
+                  ) : (
+                    cashInTransactions.map(tx => (
+                      <div key={tx.id} className="p-2.5 bg-slate-900 rounded-lg border border-slate-800 text-xs flex justify-between items-start">
+                        <div>
+                          <div className="font-bold text-slate-200">{tx.notes || tx.category}</div>
+                          <div className="text-[10px] text-slate-400 mt-0.5">
+                            {tx.date} • {tx.account} {tx.projectName ? `• ${tx.projectName}` : ''}
+                          </div>
+                        </div>
+                        <span className="font-extrabold text-emerald-400 text-xs">+{formatIDR(tx.amount)}</span>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+
+              {/* Cash Out List */}
+              <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-3">
+                <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+                  <h3 className="font-bold text-white text-sm flex items-center gap-1.5 text-rose-400">
+                    <ArrowDownRight className="w-4 h-4" />
+                    Rincian Pengeluaran (Cash Out)
+                  </h3>
+                  <span className="text-xs font-bold text-rose-400">{formatIDR(totalCashOut)}</span>
+                </div>
+
+                <div className="space-y-2 max-h-80 overflow-y-auto">
+                  {cashOutTransactions.length === 0 ? (
+                    <p className="text-xs text-slate-500 italic p-2">Belum ada transaksi pengeluaran kas.</p>
+                  ) : (
+                    cashOutTransactions.map(tx => (
+                      <div key={tx.id} className="p-2.5 bg-slate-900 rounded-lg border border-slate-800 text-xs flex justify-between items-start">
+                        <div>
+                          <div className="font-bold text-slate-200">{tx.notes || tx.category}</div>
+                          <div className="text-[10px] text-slate-400 mt-0.5">
+                            {tx.date} • {tx.account} {tx.projectName ? `• ${tx.projectName}` : ''}
+                          </div>
+                        </div>
+                        <span className="font-extrabold text-rose-400 text-xs">-{formatIDR(tx.amount)}</span>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 4: NERACA & POSISI ASET (BALANCE SHEET & WORKING CAPITAL) */}
       {activeMainTab === 'neraca-aset' && (
         <div className="space-y-6">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -739,6 +909,18 @@ export const HPPCalculator: React.FC = () => {
               </div>
 
               <div className="flex items-center gap-2">
+                <button
+                  onClick={() => {
+                    setPrintType('PROJECT');
+                    setPrintProjectId(selectedReport.projectId);
+                    setIsPrintModalOpen(true);
+                  }}
+                  className="bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-semibold px-3 py-1.5 rounded-xl text-xs inline-flex items-center gap-1.5 transition-colors shadow-sm"
+                >
+                  <Printer className="w-4 h-4 text-amber-400" />
+                  <span>Cetak PDF Project</span>
+                </button>
+
                 <button
                   onClick={() => setIsExpenseModalOpen(true)}
                   className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold px-3 py-1.5 rounded-xl text-xs inline-flex items-center gap-1.5 transition-colors shadow-sm"
@@ -967,6 +1149,227 @@ export const HPPCalculator: React.FC = () => {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* PRINTABLE PDF MODAL */}
+      {isPrintModalOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-white text-slate-900 rounded-2xl w-full max-w-3xl shadow-2xl p-8 space-y-6 printable-area">
+            
+            {/* Header Document Letterhead */}
+            <div className="border-b-2 border-slate-900 pb-4 flex items-center justify-between">
+              <div>
+                <h1 className="text-xl font-black text-slate-900 tracking-tight uppercase">SAVZ CLOTHING & APPAREL</h1>
+                <p className="text-xs text-slate-600 font-medium">Workshop Konveksi, Sablon & Fabrikasi Pakaian Custom</p>
+                <p className="text-[11px] text-slate-500">Jl. Industri Konveksi No. 88 | Email: savz.ofc@gmail.com | Telp: 0812-3456-789</p>
+              </div>
+              <div className="text-right">
+                <span className="text-xs font-mono font-bold bg-slate-100 text-slate-800 px-2.5 py-1 rounded border border-slate-300">
+                  OFFICIAL REPORT
+                </span>
+                <p className="text-[10px] text-slate-500 mt-1">Tanggal: {new Date().toLocaleDateString('id-ID')}</p>
+              </div>
+            </div>
+
+            {/* Document Content according to printType */}
+            {printType === 'CASHFLOW' ? (
+              <div className="space-y-4">
+                <div className="text-center bg-slate-50 p-3 rounded-lg border border-slate-200">
+                  <h2 className="text-base font-black text-slate-900 uppercase">LAPORAN ARUS KAS (CASH FLOW STATEMENT)</h2>
+                  <p className="text-xs text-slate-600">Ringkasan Penerimaan dan Pengeluaran Kas Operasional Konveksi</p>
+                </div>
+
+                <div className="grid grid-cols-3 gap-4 text-center">
+                  <div className="p-3 bg-emerald-50 rounded-lg border border-emerald-200">
+                    <span className="text-[11px] font-bold text-emerald-800 uppercase">Total Cash In</span>
+                    <div className="text-lg font-black text-emerald-700">{formatIDR(totalCashIn)}</div>
+                  </div>
+                  <div className="p-3 bg-rose-50 rounded-lg border border-rose-200">
+                    <span className="text-[11px] font-bold text-rose-800 uppercase">Total Cash Out</span>
+                    <div className="text-lg font-black text-rose-700">{formatIDR(totalCashOut)}</div>
+                  </div>
+                  <div className="p-3 bg-blue-50 rounded-lg border border-blue-200">
+                    <span className="text-[11px] font-bold text-blue-800 uppercase">Net Operating Cash</span>
+                    <div className="text-lg font-black text-blue-700">{formatIDR(netOperatingCashFlow)}</div>
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <h3 className="font-bold text-xs uppercase text-slate-700 border-b border-slate-300 pb-1">Detail Penerimaan Kas (Cash In)</h3>
+                  <table className="w-full text-xs text-left border border-slate-200">
+                    <thead className="bg-slate-100 font-bold border-b border-slate-200">
+                      <tr>
+                        <th className="p-1.5">Tanggal</th>
+                        <th className="p-1.5">Kategori / Keterangan</th>
+                        <th className="p-1.5">Akun</th>
+                        <th className="p-1.5 text-right">Jumlah</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {cashInTransactions.map(t => (
+                        <tr key={t.id} className="border-b border-slate-100">
+                          <td className="p-1.5">{t.date}</td>
+                          <td className="p-1.5 font-medium">{t.notes || t.category}</td>
+                          <td className="p-1.5">{t.account}</td>
+                          <td className="p-1.5 text-right font-bold text-emerald-700">+{formatIDR(t.amount)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                <div className="space-y-2">
+                  <h3 className="font-bold text-xs uppercase text-slate-700 border-b border-slate-300 pb-1">Detail Pengeluaran Kas (Cash Out)</h3>
+                  <table className="w-full text-xs text-left border border-slate-200">
+                    <thead className="bg-slate-100 font-bold border-b border-slate-200">
+                      <tr>
+                        <th className="p-1.5">Tanggal</th>
+                        <th className="p-1.5">Kategori / Keterangan</th>
+                        <th className="p-1.5">Akun</th>
+                        <th className="p-1.5 text-right">Jumlah</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {cashOutTransactions.map(t => (
+                        <tr key={t.id} className="border-b border-slate-100">
+                          <td className="p-1.5">{t.date}</td>
+                          <td className="p-1.5 font-medium">{t.notes || t.category}</td>
+                          <td className="p-1.5">{t.account}</td>
+                          <td className="p-1.5 text-right font-bold text-rose-700">-{formatIDR(t.amount)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            ) : printType === 'PROJECT' && selectedReport ? (
+              <div className="space-y-4">
+                <div className="text-center bg-slate-50 p-3 rounded-lg border border-slate-200">
+                  <h2 className="text-base font-black text-slate-900 uppercase">LAPORAN RINCIAN HPP & PROFIT PROJECT</h2>
+                  <p className="text-xs text-slate-600">Project: <strong>{selectedReport.projectName}</strong> — Customer: <strong>{selectedReport.customerName}</strong></p>
+                </div>
+
+                <div className="grid grid-cols-4 gap-2 text-center text-xs">
+                  <div className="p-2 border border-slate-200 rounded bg-slate-50">
+                    <div className="text-[10px] text-slate-500 font-bold">Harga Quotation</div>
+                    <div className="font-extrabold text-slate-900 mt-0.5">{formatIDR(selectedReport.sellingPrice)}</div>
+                  </div>
+                  <div className="p-2 border border-slate-200 rounded bg-slate-50">
+                    <div className="text-[10px] text-slate-500 font-bold">Total HPP Project</div>
+                    <div className="font-extrabold text-amber-700 mt-0.5">{formatIDR(selectedReport.totalActualHPP)}</div>
+                  </div>
+                  <div className="p-2 border border-slate-200 rounded bg-slate-50">
+                    <div className="text-[10px] text-slate-500 font-bold">Profit Bersih</div>
+                    <div className="font-extrabold text-emerald-700 mt-0.5">{formatIDR(selectedReport.actualProfit)}</div>
+                  </div>
+                  <div className="p-2 border border-slate-200 rounded bg-slate-50">
+                    <div className="text-[10px] text-slate-500 font-bold">Margin Profit</div>
+                    <div className="font-extrabold text-blue-700 mt-0.5">{selectedReport.marginPercent}%</div>
+                  </div>
+                </div>
+
+                <div className="space-y-2 text-xs">
+                  <h3 className="font-bold uppercase text-slate-800 border-b border-slate-300 pb-1">Komponen Biaya HPP (Cost Breakdown)</h3>
+                  <table className="w-full text-left border border-slate-200">
+                    <thead className="bg-slate-100 font-bold border-b border-slate-200">
+                      <tr>
+                        <th className="p-2">Elemen HPP</th>
+                        <th className="p-2 text-right">Biaya (Rp)</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr className="border-b border-slate-100">
+                        <td className="p-2 font-medium">1. Biaya Bahan Baku (BBB - Material Fabrics & Accessories)</td>
+                        <td className="p-2 text-right font-bold">{formatIDR(selectedReport.costMaterial)}</td>
+                      </tr>
+                      <tr className="border-b border-slate-100">
+                        <td className="p-2 font-medium">2. Biaya Tenaga Kerja Langsung (BTKL - Upah SPK Vendor)</td>
+                        <td className="p-2 text-right font-bold">{formatIDR(selectedReport.costLabor)}</td>
+                      </tr>
+                      <tr className="border-b border-slate-100">
+                        <td className="p-2 font-medium">3. Biaya Overhead Pabrik Direct (BOP - Packaging & Freight)</td>
+                        <td className="p-2 text-right font-bold">{formatIDR(selectedReport.costOverhead)}</td>
+                      </tr>
+                      <tr className="bg-slate-50 font-black border-t-2 border-slate-300">
+                        <td className="p-2 uppercase">TOTAL HPP PROJECT REALISASI</td>
+                        <td className="p-2 text-right text-amber-800">{formatIDR(selectedReport.totalActualHPP)}</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            ) : (
+              /* SUMMARY REPORT */
+              <div className="space-y-4">
+                <div className="text-center bg-slate-50 p-3 rounded-lg border border-slate-200">
+                  <h2 className="text-base font-black text-slate-900 uppercase">LAPORAN EKSEKUTIF PROFIT & HPP PRODUKSI</h2>
+                  <p className="text-xs text-slate-600">Ringkasan Kinerja Seluruh Project Konveksi Active & Finished</p>
+                </div>
+
+                <table className="w-full text-xs text-left border border-slate-200">
+                  <thead className="bg-slate-100 font-bold border-b border-slate-200">
+                    <tr>
+                      <th className="p-2">Nama Project</th>
+                      <th className="p-2">Customer</th>
+                      <th className="p-2 text-right">Harga Jual</th>
+                      <th className="p-2 text-right">Total HPP</th>
+                      <th className="p-2 text-right">Profit Bersih</th>
+                      <th className="p-2 text-center">Margin %</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {reports.map(r => (
+                      <tr key={r.projectId} className="border-b border-slate-100">
+                        <td className="p-2 font-bold text-slate-900">{r.projectName}</td>
+                        <td className="p-2">{r.customerName}</td>
+                        <td className="p-2 text-right">{formatIDR(r.sellingPrice)}</td>
+                        <td className="p-2 text-right text-amber-800">{formatIDR(r.totalActualHPP)}</td>
+                        <td className={`p-2 text-right font-bold ${r.actualProfit >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
+                          {formatIDR(r.actualProfit)}
+                        </td>
+                        <td className="p-2 text-center font-bold">{r.marginPercent}%</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            {/* Official Signatures */}
+            <div className="pt-6 border-t border-slate-200 grid grid-cols-2 text-center text-xs text-slate-800">
+              <div>
+                <p className="font-semibold text-slate-600">Dibuat Oleh,</p>
+                <div className="h-14"></div>
+                <p className="font-bold underline uppercase">( Manager Keuangan / Finance )</p>
+              </div>
+              <div>
+                <p className="font-semibold text-slate-600">Disetujui Oleh,</p>
+                <div className="h-14"></div>
+                <p className="font-bold underline uppercase">( Owner / Managing Director )</p>
+              </div>
+            </div>
+
+            {/* Modal Controls (Hidden when printing) */}
+            <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-200 no-print">
+              <button
+                type="button"
+                onClick={() => setIsPrintModalOpen(false)}
+                className="px-4 py-2 border border-slate-300 text-slate-700 hover:bg-slate-100 rounded-xl font-bold text-xs"
+              >
+                Tutup
+              </button>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="px-5 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs rounded-xl shadow-md inline-flex items-center gap-1.5"
+              >
+                <Printer className="w-4 h-4" />
+                <span>Cetak / Simpan Sebagai PDF</span>
+              </button>
+            </div>
+
           </div>
         </div>
       )}

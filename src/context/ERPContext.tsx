@@ -24,7 +24,8 @@ import {
   UserRole, 
   UserAccount,
   ProjectProfitReport,
-  DesignAttachment
+  DesignAttachment,
+  TransactionCategory
 } from '../types';
 import { generateSPKPDFDataUri, getSPKShareableUrl } from '../utils/spkPdf';
 import { compressBase64Image } from '../utils/imageCompressor';
@@ -40,7 +41,8 @@ import {
   initialFinanceTransactions, 
   initialKanbanStages,
   initialUsers,
-  initialBankAccounts
+  initialBankAccounts,
+  initialTransactionCategories
 } from '../initialData';
 
 interface ERPContextType {
@@ -77,6 +79,12 @@ interface ERPContextType {
   updateBankAccount: (id: string, updates: Partial<BankAccount>) => Promise<void>;
   deleteBankAccount: (id: string) => Promise<void>;
 
+  // Transaction Categories (Master Kategori)
+  transactionCategories: TransactionCategory[];
+  addTransactionCategory: (cat: Omit<TransactionCategory, 'id'>) => Promise<TransactionCategory>;
+  updateTransactionCategory: (id: string, updates: Partial<TransactionCategory>) => Promise<void>;
+  deleteTransactionCategory: (id: string) => Promise<void>;
+
   // Design Upload Helper
   uploadDriveFile: (fileName: string, base64Data: string, mimeType?: string) => Promise<DesignAttachment>;
 
@@ -98,6 +106,8 @@ interface ERPContextType {
   // CRM & Vendor
   addCustomer: (cust: Omit<Customer, 'id' | 'createdAt'>) => Customer;
   addVendor: (vendor: Omit<Vendor, 'id'>) => Vendor;
+  updateVendor: (id: string, updates: Partial<Vendor>) => Promise<void>;
+  deleteVendor: (id: string) => Promise<void>;
 
   // BOM & Purchasing
   addBOMItem: (item: Omit<BOMItem, 'id'>) => void;
@@ -165,6 +175,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [spks, setSpks] = useState<SPK[]>([]);
   const [financeTransactions, setFinanceTransactions] = useState<FinanceTransaction[]>([]);
   const [bankAccounts, setBankAccounts] = useState<BankAccount[]>([]);
+  const [transactionCategories, setTransactionCategories] = useState<TransactionCategory[]>([]);
   const [kanbanStages, setKanbanStages] = useState<KanbanStage[]>([]);
   const [users, setUsers] = useState<UserAccount[]>([]);
 
@@ -256,6 +267,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setupCollectionSync('spks', initialSPKs, setSpks);
     setupCollectionSync('financeTransactions', initialFinanceTransactions, setFinanceTransactions);
     setupCollectionSync('bankAccounts', initialBankAccounts, setBankAccounts);
+    setupCollectionSync('transactionCategories', initialTransactionCategories, setTransactionCategories);
     setupCollectionSync('kanbanStages', initialKanbanStages, setKanbanStages);
     setupCollectionSync('users', initialUsers, setUsers);
 
@@ -644,6 +656,14 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return newVendor;
   };
 
+  const updateVendor = async (id: string, updates: Partial<Vendor>) => {
+    await updateDoc(doc(db, 'vendors', id), sanitizeForFirestore(updates));
+  };
+
+  const deleteVendor = async (id: string) => {
+    await deleteDoc(doc(db, 'vendors', id));
+  };
+
   // BOM & Purchasing
   const addBOMItem = (item: Omit<BOMItem, 'id'>) => {
     const id = 'bom-' + Date.now();
@@ -812,6 +832,22 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const id = 'tx-' + Date.now();
     const newTx: FinanceTransaction = { ...tx, id };
     setDoc(doc(db, 'financeTransactions', id), sanitizeForFirestore(newTx));
+  };
+
+  // Master Kategori Transaksi CRUD
+  const addTransactionCategory = async (cat: Omit<TransactionCategory, 'id'>): Promise<TransactionCategory> => {
+    const id = 'cat-' + Date.now();
+    const newCat: TransactionCategory = { ...cat, id };
+    await setDoc(doc(db, 'transactionCategories', id), sanitizeForFirestore(newCat));
+    return newCat;
+  };
+
+  const updateTransactionCategory = async (id: string, updates: Partial<TransactionCategory>) => {
+    await updateDoc(doc(db, 'transactionCategories', id), sanitizeForFirestore(updates));
+  };
+
+  const deleteTransactionCategory = async (id: string) => {
+    await deleteDoc(doc(db, 'transactionCategories', id));
   };
 
   const recordTransfer = (
@@ -992,6 +1028,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         spks,
         financeTransactions,
         bankAccounts,
+        transactionCategories,
         kanbanStages: [...kanbanStages].sort((a, b) => (a.order || 0) - (b.order || 0)),
         users,
         currentUser,
@@ -1014,6 +1051,10 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         updateBankAccount,
         deleteBankAccount,
 
+        addTransactionCategory,
+        updateTransactionCategory,
+        deleteTransactionCategory,
+
         uploadDriveFile,
 
         addProject,
@@ -1029,6 +1070,8 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
         addCustomer,
         addVendor,
+        updateVendor,
+        deleteVendor,
 
         addBOMItem,
         deleteBOMItem,

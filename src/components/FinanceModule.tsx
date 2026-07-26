@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useERP } from '../context/ERPContext';
-import { FinanceTransaction, BankAccount } from '../types';
+import { FinanceTransaction, BankAccount, TransactionCategory } from '../types';
 import { 
   Wallet, 
   Plus, 
@@ -19,13 +19,17 @@ import {
   CheckCircle2,
   Smartphone,
   Search,
-  Filter
+  Filter,
+  Tags,
+  FolderPlus,
+  Printer
 } from 'lucide-react';
 
 export const FinanceModule: React.FC = () => {
   const { 
     financeTransactions, 
     bankAccounts,
+    transactionCategories = [],
     projects, 
     addFinanceTransaction, 
     recordDPPayment, 
@@ -33,14 +37,22 @@ export const FinanceModule: React.FC = () => {
     addBankAccount,
     updateBankAccount,
     deleteBankAccount,
+    addTransactionCategory,
+    updateTransactionCategory,
+    deleteTransactionCategory,
     recordTransfer
   } = useERP();
+
+  // Navigation Tab State
+  const [activeTab, setActiveTab] = useState<'jurnal' | 'kategori' | 'arus-kas'>('jurnal');
 
   // Modals
   const [isTxModalOpen, setIsTxModalOpen] = useState(false);
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
   const [isBankConfigModalOpen, setIsBankConfigModalOpen] = useState(false);
   const [isTransferModalOpen, setIsTransferModalOpen] = useState(false);
+  const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
+  const [isPrintModalOpen, setIsPrintModalOpen] = useState(false);
   const [previewAttachmentUrl, setPreviewAttachmentUrl] = useState<string | null>(null);
 
   // Filter state
@@ -50,11 +62,17 @@ export const FinanceModule: React.FC = () => {
   // Form Tx (Pengeluaran)
   const [projectId, setProjectId] = useState('');
   const [type, setType] = useState<FinanceTransaction['type']>('EXPENSE_OPERATIONAL');
-  const [category, setCategory] = useState<FinanceTransaction['category']>('Biaya Operasional');
+  const [category, setCategory] = useState<string>('Biaya Operasional');
   const [amount, setAmount] = useState<number>(100000);
   const [account, setAccount] = useState<string>(bankAccounts[0]?.name || 'Bank BCA Utama');
   const [notes, setNotes] = useState('');
   const [txAttachmentUrl, setTxAttachmentUrl] = useState<string>('');
+
+  // Master Category Form
+  const [editingCatId, setEditingCatId] = useState<string | null>(null);
+  const [catFormName, setCatFormName] = useState('');
+  const [catFormType, setCatFormType] = useState<'INCOME' | 'EXPENSE'>('EXPENSE');
+  const [catFormDesc, setCatFormDesc] = useState('');
 
   // Payment Form (Penerimaan Customer)
   const [paymentProjectId, setPaymentProjectId] = useState('');
@@ -250,6 +268,51 @@ export const FinanceModule: React.FC = () => {
     setBankFormNotes('');
   };
 
+  // Master Category CRUD Handlers
+  const handleCategorySubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!catFormName.trim()) {
+      alert('Masukkan nama kategori!');
+      return;
+    }
+
+    if (editingCatId) {
+      await updateTransactionCategory(editingCatId, {
+        name: catFormName,
+        type: catFormType,
+        description: catFormDesc,
+      });
+    } else {
+      await addTransactionCategory({
+        name: catFormName,
+        type: catFormType,
+        description: catFormDesc,
+      });
+    }
+
+    resetCategoryForm();
+  };
+
+  const startEditCat = (cat: TransactionCategory) => {
+    setEditingCatId(cat.id);
+    setCatFormName(cat.name);
+    setCatFormType(cat.type);
+    setCatFormDesc(cat.description || '');
+  };
+
+  const resetCategoryForm = () => {
+    setEditingCatId(null);
+    setCatFormName('');
+    setCatFormType('EXPENSE');
+    setCatFormDesc('');
+  };
+
+  const handleDeleteCat = async (catId: string, catName: string) => {
+    if (window.confirm(`Hapus kategori transaksi "${catName}"?`)) {
+      await deleteTransactionCategory(catId);
+    }
+  };
+
   const handleDeleteBank = async (bankId: string, bankName: string) => {
     if (window.confirm(`Hapus rekening bank "${bankName}"? Rekening ini akan dihapus dari daftar opsi.`)) {
       await deleteBankAccount(bankId);
@@ -295,6 +358,14 @@ export const FinanceModule: React.FC = () => {
 
         <div className="flex flex-wrap items-center gap-2">
           <button
+            onClick={() => setActiveTab('kategori')}
+            className="inline-flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-bold px-3 py-2 rounded-xl transition-colors text-xs shadow-sm"
+          >
+            <Tags className="w-3.5 h-3.5 text-amber-400" />
+            <span>Master Kategori</span>
+          </button>
+
+          <button
             onClick={() => setIsBankConfigModalOpen(true)}
             className="inline-flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-bold px-3 py-2 rounded-xl transition-colors text-xs shadow-sm"
           >
@@ -328,7 +399,49 @@ export const FinanceModule: React.FC = () => {
         </div>
       </div>
 
-      {/* Account Balance Cards Grid */}
+      {/* Navigation Sub-Tabs */}
+      <div className="flex items-center gap-2 bg-slate-900 p-1.5 rounded-2xl border border-slate-800">
+        <button
+          onClick={() => setActiveTab('jurnal')}
+          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all ${
+            activeTab === 'jurnal'
+              ? 'bg-amber-500 text-slate-950 shadow-md'
+              : 'text-slate-400 hover:text-white hover:bg-slate-800/50'
+          }`}
+        >
+          <CreditCard className="w-4 h-4" />
+          <span>1. Jurnal & Rekening Bank</span>
+        </button>
+
+        <button
+          onClick={() => setActiveTab('kategori')}
+          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all ${
+            activeTab === 'kategori'
+              ? 'bg-amber-500 text-slate-950 shadow-md'
+              : 'text-slate-400 hover:text-white hover:bg-slate-800/50'
+          }`}
+        >
+          <Tags className="w-4 h-4" />
+          <span>2. Master Kategori Transaksi ({transactionCategories.length})</span>
+        </button>
+
+        <button
+          onClick={() => setActiveTab('arus-kas')}
+          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all ${
+            activeTab === 'arus-kas'
+              ? 'bg-amber-500 text-slate-950 shadow-md'
+              : 'text-slate-400 hover:text-white hover:bg-slate-800/50'
+          }`}
+        >
+          <Wallet className="w-4 h-4 text-emerald-400" />
+          <span>3. Laporan Arus Kas</span>
+        </button>
+      </div>
+
+      {/* TAB 1: JURNAL & REKENING BANK */}
+      {activeTab === 'jurnal' && (
+        <div className="space-y-6">
+          {/* Account Balance Cards Grid */}
       <div>
         <div className="flex items-center justify-between mb-3">
           <h2 className="text-sm font-bold text-slate-300 uppercase tracking-wider flex items-center gap-2">
@@ -539,6 +652,190 @@ export const FinanceModule: React.FC = () => {
           </table>
         </div>
       </div>
+    </div>
+  )}
+
+      {/* TAB 2: MASTER KATEGORI TRANSAKSI */}
+      {activeTab === 'kategori' && (
+        <div className="space-y-6">
+          <div className="bg-slate-900 p-6 rounded-2xl border border-slate-800 space-y-6">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-800 pb-4">
+              <div>
+                <h2 className="text-lg font-bold text-white flex items-center gap-2">
+                  <Tags className="w-5 h-5 text-amber-400" />
+                  Master Kategori Transaksi Pemasukan & Pengeluaran
+                </h2>
+                <p className="text-xs text-slate-400 mt-1">
+                  Kelola kategori kustom untuk mengelompokkan transaksi keuangan konveksi secara fleksibel.
+                </p>
+              </div>
+
+              <button
+                onClick={() => {
+                  resetCategoryForm();
+                  setIsCategoryModalOpen(true);
+                }}
+                className="inline-flex items-center gap-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold px-3.5 py-2 rounded-xl transition-colors text-xs shadow-md"
+              >
+                <Plus className="w-4 h-4" />
+                <span>+ Tambah Kategori Baru</span>
+              </button>
+            </div>
+
+            {/* List Categories Grid (Grouped by Pemasukan & Pengeluaran) */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              
+              {/* Category Pemasukan (Income) */}
+              <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-3">
+                <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+                  <h3 className="font-bold text-emerald-400 text-sm flex items-center gap-1.5">
+                    <ArrowUpRight className="w-4 h-4" />
+                    Kategori Pemasukan (Income)
+                  </h3>
+                  <span className="text-xs font-mono bg-emerald-500/10 text-emerald-400 px-2 py-0.5 rounded-full font-bold">
+                    {transactionCategories.filter(c => c.type === 'INCOME').length} Kategori
+                  </span>
+                </div>
+
+                <div className="space-y-2">
+                  {transactionCategories.filter(c => c.type === 'INCOME').map(cat => (
+                    <div key={cat.id} className="p-3 bg-slate-900 rounded-xl border border-slate-800 flex items-center justify-between">
+                      <div>
+                        <div className="font-bold text-white text-xs">{cat.name}</div>
+                        {cat.description && <div className="text-[11px] text-slate-400 mt-0.5">{cat.description}</div>}
+                      </div>
+
+                      <div className="flex items-center gap-1">
+                        <button
+                          onClick={() => {
+                            startEditCat(cat);
+                            setIsCategoryModalOpen(true);
+                          }}
+                          className="p-1.5 text-slate-400 hover:text-amber-400 rounded-lg hover:bg-slate-800"
+                          title="Edit Kategori"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          onClick={() => handleDeleteCat(cat.id, cat.name)}
+                          className="p-1.5 text-slate-400 hover:text-rose-400 rounded-lg hover:bg-slate-800"
+                          title="Hapus Kategori"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Category Pengeluaran (Expense) */}
+              <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-3">
+                <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+                  <h3 className="font-bold text-rose-400 text-sm flex items-center gap-1.5">
+                    <ArrowDownRight className="w-4 h-4" />
+                    Kategori Pengeluaran (Expense)
+                  </h3>
+                  <span className="text-xs font-mono bg-rose-500/10 text-rose-400 px-2 py-0.5 rounded-full font-bold">
+                    {transactionCategories.filter(c => c.type === 'EXPENSE').length} Kategori
+                  </span>
+                </div>
+
+                <div className="space-y-2 max-h-96 overflow-y-auto">
+                  {transactionCategories.filter(c => c.type === 'EXPENSE').map(cat => (
+                    <div key={cat.id} className="p-3 bg-slate-900 rounded-xl border border-slate-800 flex items-center justify-between">
+                      <div>
+                        <div className="font-bold text-white text-xs">{cat.name}</div>
+                        {cat.description && <div className="text-[11px] text-slate-400 mt-0.5">{cat.description}</div>}
+                      </div>
+
+                      <div className="flex items-center gap-1">
+                        <button
+                          onClick={() => {
+                            startEditCat(cat);
+                            setIsCategoryModalOpen(true);
+                          }}
+                          className="p-1.5 text-slate-400 hover:text-amber-400 rounded-lg hover:bg-slate-800"
+                          title="Edit Kategori"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          onClick={() => handleDeleteCat(cat.id, cat.name)}
+                          className="p-1.5 text-slate-400 hover:text-rose-400 rounded-lg hover:bg-slate-800"
+                          title="Hapus Kategori"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 3: LAPORAN ARUS KAS */}
+      {activeTab === 'arus-kas' && (
+        <div className="space-y-6">
+          <div className="bg-slate-900 p-6 rounded-2xl border border-slate-800 space-y-6">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-4">
+              <div>
+                <h2 className="text-lg font-bold text-white flex items-center gap-2">
+                  <Wallet className="w-5 h-5 text-emerald-400" />
+                  Laporan Arus Kas Operasional (Cash Flow)
+                </h2>
+                <p className="text-xs text-slate-400 mt-1">
+                  Arus Kas Masuk vs Arus Kas Keluar & Saldo Kas Terakhir.
+                </p>
+              </div>
+
+              <button
+                onClick={() => setIsPrintModalOpen(true)}
+                className="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-3.5 py-2 rounded-xl transition-colors text-xs shadow-md"
+              >
+                <Printer className="w-4 h-4" />
+                <span>Cetak PDF Arus Kas</span>
+              </button>
+            </div>
+
+            {/* Account Summary Cards */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="bg-slate-950 p-4 rounded-xl border border-slate-800">
+                <span className="text-xs text-slate-400 font-semibold uppercase">Total Penerimaan (In)</span>
+                <div className="text-xl font-extrabold text-emerald-400 mt-1">
+                  {formatIDR(
+                    financeTransactions
+                      .filter(t => t.type === 'INCOME_DP' || t.type === 'INCOME_PELUNASAN')
+                      .reduce((sum, t) => sum + t.amount, 0)
+                  )}
+                </div>
+              </div>
+
+              <div className="bg-slate-950 p-4 rounded-xl border border-slate-800">
+                <span className="text-xs text-slate-400 font-semibold uppercase">Total Pengeluaran (Out)</span>
+                <div className="text-xl font-extrabold text-rose-400 mt-1">
+                  {formatIDR(
+                    financeTransactions
+                      .filter(t => t.type !== 'INCOME_DP' && t.type !== 'INCOME_PELUNASAN' && t.type !== 'TRANSFER')
+                      .reduce((sum, t) => sum + t.amount, 0)
+                  )}
+                </div>
+              </div>
+
+              <div className="bg-slate-950 p-4 rounded-xl border border-slate-800">
+                <span className="text-xs text-slate-400 font-semibold uppercase">Total Kas Likuid</span>
+                <div className="text-xl font-extrabold text-amber-400 mt-1">
+                  {formatIDR(bankAccounts.reduce((sum, b) => sum + calculateAccountBalance(b.name), 0))}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Transfer / Pindah Dompet Modal */}
       {isTransferModalOpen && (
@@ -963,16 +1260,19 @@ export const FinanceModule: React.FC = () => {
                 <div>
                   <label className="block text-xs text-slate-400 mb-1">Kategori Pengeluaran</label>
                   <select
-                    value={type}
-                    onChange={(e) => setType(e.target.value as any)}
+                    value={category}
+                    onChange={(e) => {
+                      setCategory(e.target.value);
+                      setType('EXPENSE_OPERATIONAL');
+                    }}
                     className="w-full bg-slate-950 border border-slate-700 text-white rounded-lg px-3 py-2 text-sm focus:outline-none"
                   >
-                    <option value="EXPENSE_VENDOR_JAHIT">Upah Vendor Jahit</option>
-                    <option value="EXPENSE_VENDOR_BORDIR">Upah Vendor Bordir</option>
-                    <option value="EXPENSE_SABLON">Upah Sablon Internal</option>
-                    <option value="EXPENSE_MATERIAL">Pembelian Material</option>
-                    <option value="EXPENSE_OPERATIONAL">Biaya Operasional</option>
-                    <option value="EXPENSE_ONGKIR">Ongkir & Pengiriman</option>
+                    {transactionCategories
+                      .filter(c => c.type === 'EXPENSE')
+                      .map(c => (
+                        <option key={c.id} value={c.name}>{c.name}</option>
+                      ))}
+                    <option value="Biaya Operasional">Biaya Operasional Lainnya</option>
                   </select>
                 </div>
 
@@ -1079,6 +1379,150 @@ export const FinanceModule: React.FC = () => {
                 className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold rounded-xl"
               >
                 Tutup
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Category Add/Edit Modal */}
+      {isCategoryModalOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-md shadow-2xl p-6 space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+              <h3 className="font-bold text-white text-base flex items-center gap-2">
+                <Tags className="w-5 h-5 text-amber-400" />
+                {editingCatId ? 'Edit Kategori Transaksi' : 'Tambah Kategori Transaksi Baru'}
+              </h3>
+              <button onClick={() => setIsCategoryModalOpen(false)} className="text-slate-400 hover:text-white">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={(e) => {
+              handleCategorySubmit(e);
+              setIsCategoryModalOpen(false);
+            }} className="space-y-4">
+              <div>
+                <label className="block text-xs font-medium text-slate-300 mb-1">Nama Kategori *</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="Contoh: Penjualan Kain Sisa, Sewa Mesin, Listrik Workshop"
+                  value={catFormName}
+                  onChange={(e) => setCatFormName(e.target.value)}
+                  className="w-full bg-slate-950 border border-slate-700 text-white rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-amber-500 font-semibold"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-300 mb-1">Tipe Transaksi *</label>
+                <select
+                  value={catFormType}
+                  onChange={(e) => setCatFormType(e.target.value as any)}
+                  className="w-full bg-slate-950 border border-slate-700 text-white rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-amber-500 font-semibold"
+                >
+                  <option value="EXPENSE">Pengeluaran (Expense)</option>
+                  <option value="INCOME">Pemasukan (Income)</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-300 mb-1">Keterangan / Deskripsi (Opsional)</label>
+                <textarea
+                  rows={2}
+                  placeholder="Penjelasan penggunaan kategori ini..."
+                  value={catFormDesc}
+                  onChange={(e) => setCatFormDesc(e.target.value)}
+                  className="w-full bg-slate-950 border border-slate-700 text-white rounded-lg px-3 py-2 text-xs focus:outline-none focus:border-amber-500"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setIsCategoryModalOpen(false)}
+                  className="px-4 py-2 text-slate-400 hover:text-white text-xs"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs rounded-xl shadow-md"
+                >
+                  Simpan Kategori
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Cash Flow Print Modal */}
+      {isPrintModalOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-white text-slate-900 rounded-2xl w-full max-w-3xl shadow-2xl p-8 space-y-6 printable-area">
+            <div className="border-b-2 border-slate-900 pb-4 flex items-center justify-between">
+              <div>
+                <h1 className="text-xl font-black text-slate-900 tracking-tight uppercase">SAVZ CLOTHING & APPAREL</h1>
+                <p className="text-xs text-slate-600 font-medium">Workshop Konveksi, Sablon & Fabrikasi Pakaian Custom</p>
+              </div>
+              <div className="text-right">
+                <span className="text-xs font-mono font-bold bg-slate-100 text-slate-800 px-2.5 py-1 rounded border border-slate-300">
+                  LAPORAN ARUS KAS
+                </span>
+                <p className="text-[10px] text-slate-500 mt-1">Tanggal: {new Date().toLocaleDateString('id-ID')}</p>
+              </div>
+            </div>
+
+            <div className="space-y-4">
+              <div className="text-center bg-slate-50 p-3 rounded-lg border border-slate-200">
+                <h2 className="text-base font-black text-slate-900 uppercase">LAPORAN ARUS KAS (CASH FLOW STATEMENT)</h2>
+                <p className="text-xs text-slate-600">Pencatatan Seluruh Mutasi Kas Terkini</p>
+              </div>
+
+              <table className="w-full text-xs text-left border border-slate-200">
+                <thead className="bg-slate-100 font-bold border-b border-slate-200">
+                  <tr>
+                    <th className="p-2">Tanggal</th>
+                    <th className="p-2">Kategori</th>
+                    <th className="p-2">Rekening</th>
+                    <th className="p-2 text-right">Nominal</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {financeTransactions.map(t => {
+                    const isIncome = t.type === 'INCOME_DP' || t.type === 'INCOME_PELUNASAN';
+                    return (
+                      <tr key={t.id} className="border-b border-slate-100">
+                        <td className="p-2">{t.date}</td>
+                        <td className="p-2 font-bold">{t.category}</td>
+                        <td className="p-2">{t.account}</td>
+                        <td className={`p-2 text-right font-mono font-bold ${isIncome ? 'text-emerald-700' : 'text-rose-700'}`}>
+                          {isIncome ? '+' : '-'}{formatIDR(t.amount)}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-200 no-print">
+              <button
+                type="button"
+                onClick={() => setIsPrintModalOpen(false)}
+                className="px-4 py-2 border border-slate-300 text-slate-700 hover:bg-slate-100 rounded-xl font-bold text-xs"
+              >
+                Tutup
+              </button>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="px-5 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs rounded-xl shadow-md inline-flex items-center gap-1.5"
+              >
+                <Printer className="w-4 h-4" />
+                <span>Cetak / Simpan Sebagai PDF</span>
               </button>
             </div>
           </div>
