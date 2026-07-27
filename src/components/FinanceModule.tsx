@@ -308,6 +308,17 @@ export const FinanceModule: React.FC = () => {
 
   const handleCreateTxSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (amount <= 0) {
+      alert('Masukkan nominal transaksi pengeluaran yang valid!');
+      return;
+    }
+
+    const currentBalance = calculateAccountBalance(account);
+    if (currentBalance < amount) {
+      alert(`Saldo ${account} tidak mencukupi untuk pengeluaran ini! Saldo Tersedia: ${formatIDR(currentBalance)}, Dibutuhkan: ${formatIDR(amount)}`);
+      return;
+    }
+
     const proj = projects.find(p => p.id === projectId);
     const date = new Date().toISOString().split('T')[0];
 
@@ -337,6 +348,12 @@ export const FinanceModule: React.FC = () => {
     }
     if (transferAmount <= 0) {
       alert('Masukkan nominal transfer yang valid!');
+      return;
+    }
+
+    const currentBalance = calculateAccountBalance(transferFromAccount);
+    if (currentBalance < transferAmount) {
+      alert(`Saldo ${transferFromAccount} tidak mencukupi untuk transfer ini! Saldo Tersedia: ${formatIDR(currentBalance)}, Dibutuhkan: ${formatIDR(transferAmount)}`);
       return;
     }
 

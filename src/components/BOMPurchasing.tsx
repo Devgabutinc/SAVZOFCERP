@@ -18,6 +18,8 @@ export const BOMPurchasing: React.FC = () => {
     bomItems, 
     projects, 
     inventory,
+    bankAccounts,
+    getAccountBalance,
     addBOMItem, 
     deleteBOMItem, 
     markBOMPurchased,
@@ -40,6 +42,7 @@ export const BOMPurchasing: React.FC = () => {
   const [purchasingBOMId, setPurchasingBOMId] = useState<string | null>(null);
   const [actualUnitPrice, setActualUnitPrice] = useState<number>(0);
   const [purchaseSupplier, setPurchaseSupplier] = useState('');
+  const [purchaseAccount, setPurchaseAccount] = useState<string>(bankAccounts[0]?.name || 'Bank BCA Utama');
   const [purchaseAttachmentUrl, setPurchaseAttachmentUrl] = useState('');
 
   // Stock Fulfillment Confirm Modal State
@@ -111,7 +114,17 @@ export const BOMPurchasing: React.FC = () => {
     e.preventDefault();
     if (!purchasingBOMId) return;
 
-    markBOMPurchased(purchasingBOMId, actualUnitPrice, purchaseSupplier, purchaseAttachmentUrl);
+    const targetBOM = bomItems.find(b => b.id === purchasingBOMId);
+    if (!targetBOM) return;
+
+    const totalCost = (targetBOM.qty || 1) * actualUnitPrice;
+    const currentBal = getAccountBalance(purchaseAccount);
+    if (currentBal < totalCost) {
+      alert(`Saldo ${purchaseAccount} tidak mencukupi untuk pembelian material ini! Saldo Tersedia: ${formatIDR(currentBal)}, Dibutuhkan: ${formatIDR(totalCost)}`);
+      return;
+    }
+
+    markBOMPurchased(purchasingBOMId, actualUnitPrice, purchaseSupplier, purchaseAttachmentUrl, purchaseAccount);
     setPurchasingBOMId(null);
     setPurchaseAttachmentUrl('');
   };
@@ -547,6 +560,22 @@ export const BOMPurchasing: React.FC = () => {
                   onChange={(e) => setActualUnitPrice(Number(e.target.value))}
                   className="w-full bg-slate-950 border border-slate-700 text-white rounded-lg px-3 py-2 text-sm focus:outline-none font-bold"
                 />
+              </div>
+
+              <div>
+                <label className="block text-xs text-slate-400 mb-1">Sumber Rekening / Kas Pembayaran</label>
+                <select
+                  required
+                  value={purchaseAccount}
+                  onChange={(e) => setPurchaseAccount(e.target.value)}
+                  className="w-full bg-slate-950 border border-slate-700 text-white rounded-lg px-3 py-2 text-sm focus:outline-none"
+                >
+                  {bankAccounts.map(b => (
+                    <option key={b.id} value={b.name}>
+                      {b.name} (Saldo: {formatIDR(getAccountBalance(b.name))})
+                    </option>
+                  ))}
+                </select>
               </div>
 
               <div>

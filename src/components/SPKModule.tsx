@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useERP } from '../context/ERPContext';
-import { SPK, Project } from '../types';
+import { SPK, Project, SPKItem } from '../types';
 import { 
   ClipboardList, 
   Plus, 
@@ -14,10 +14,25 @@ import {
   X,
   Eye,
   FileCheck,
-  DollarSign
+  DollarSign,
+  Pencil,
+  Trash2,
+  Boxes
 } from 'lucide-react';
 import { downloadSPKPDF, getSPKShareableUrl, generateSPKPDFDataUri } from '../utils/spkPdf';
 import { ProjectClosingModal } from './ProjectClosingModal';
+
+interface EditableSPKItem {
+  selected: boolean;
+  productName: string;
+  qty: number;
+  material: string;
+  sizes: { [sizeName: string]: number };
+  sablonType: string;
+  embroideryType: string;
+  ratePerPcs: number;
+  totalBudget: number;
+}
 
 export const SPKModule: React.FC = () => {
   const { 
@@ -29,11 +44,15 @@ export const SPKModule: React.FC = () => {
     currentUser,
     activeVendorId, 
     createSPK, 
+    updateSPK,
+    deleteSPK,
     updateSPKStatus,
-    recordSPKPayment 
+    recordSPKPayment,
+    getAccountBalance
   } = useERP();
 
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [editingSPK, setEditingSPK] = useState<SPK | null>(null);
   const [selectedProjectId, setSelectedProjectId] = useState('');
   const [selectedVendorId, setSelectedVendorId] = useState('');
   const [deadline, setDeadline] = useState('');
@@ -43,7 +62,8 @@ export const SPKModule: React.FC = () => {
   const [statusFilter, setStatusFilter] = useState<'all' | 'Pending' | 'In Progress' | 'Completed'>('all');
   const [adminVendorFilter, setAdminVendorFilter] = useState<string>('all');
   
-  const [ratePerPcs, setRatePerPcs] = useState<number>(30000);
+  const [selectedItemsState, setSelectedItemsState] = useState<EditableSPKItem[]>([]);
+  const [globalRateInput, setGlobalRateInput] = useState<number>(30000);
   const [closingTarget, setClosingTarget] = useState<{ projectId: string; spkId: string } | null>(null);
 
   // SPK Vendor Payment Modal State
@@ -60,7 +80,7 @@ export const SPKModule: React.FC = () => {
     const unpaid = (spk.totalBudget || 0) - (spk.paidAmount || 0);
     setPaymentModalSPK(spk);
     setPayAmount(unpaid > 0 ? unpaid : 0);
-    setPayAccount('Bank BCA');
+    setPayAccount('Bank BCA Utama');
     setPayDate(new Date().toISOString().split('T')[0]);
     setPayNotes(`Pembayaran Upah Vendor SPK ${spk.spkNo} (${spk.vendorName})`);
     setPayAttachmentUrl('');
@@ -89,6 +109,13 @@ export const SPKModule: React.FC = () => {
       alert('Masukkan jumlah nominal pembayaran vendor yang valid!');
       return;
     }
+
+    const currentBal = getAccountBalance(payAccount);
+    if (currentBal < payAmount) {
+      alert(`Saldo ${payAccount} tidak mencukupi untuk pembayaran vendor! Tersedia: ${formatIDR(currentBal)}, Dibutuhkan: ${formatIDR(payAmount)}`);
+      return;
+    }
+
     recordSPKPayment(paymentModalSPK.id, payAmount, payAccount, payDate, payNotes, payAttachmentUrl);
     setPaymentModalSPK(null);
     setPayAttachmentUrl('');
@@ -126,15 +153,140 @@ export const SPKModule: React.FC = () => {
     return s.status === statusFilter;
   });
 
+  const handleOpenCreateModal = () => {
+    setEditingSPK(null);
+    setSelectedProjectId('');
+    setSelectedVendorId('');
+    setDeadline('');
+    setNotes('');
+    setSelectedItemsState([]);
+    setGlobalRateInput(30000);
+    setIsModalOpen(true);
+  };
+
+  const handleEditSPK = (spk: SPK) => {
+    setEditingSPK(spk);
+    setSelectedProjectId(spk.projectId);
+    setSelectedVendorId(spk.vendorId);
+    setDeadline(spk.deadline);
+    setNotes(spk.notes);
+
+    const proj = projects.find(p => p.id === spk.projectId);
+    if (proj) {
+      const items: EditableSPKItem[] = proj.items.map(pItem => {
+        const existing = spk.items.find(i => i.productName === pItem.productName);
+        if (existing) {
+          const rate = existing.ratePerPcs || spk.ratePerPcs || 30000;
+          return {
+            selected: true,
+            productName: existing.productName,
+            qty: existing.qty,
+            material: existing.material,
+            sizes: existing.sizes || pItem.sizes || {},
+            sablonType: existing.sablonType || pItem.sablonType || '',
+            embroideryType: existing.embroideryType || pItem.embroideryType || '',
+            ratePerPcs: rate,
+            totalBudget: existing.totalBudget || (existing.qty * rate),
+          };
+        } else {
+          return {
+            selected: false,
+            productName: pItem.productName,
+            qty: pItem.qty,
+            material: pItem.material,
+            sizes: pItem.sizes || {},
+            sablonType: pItem.sablonType || '',
+            embroideryType: pItem.embroideryType || '',
+            ratePerPcs: 30000,
+            totalBudget: pItem.qty * 30000,
+          };
+        }
+      });
+      setSelectedItemsState(items);
+    } else {
+      setSelectedItemsState(spk.items.map(i => ({
+        selected: true,
+        productName: i.productName,
+        qty: i.qty,
+        material: i.material,
+        sizes: i.sizes || {},
+        sablonType: i.sablonType || '',
+        embroideryType: i.embroideryType || '',
+        ratePerPcs: i.ratePerPcs || spk.ratePerPcs || 30000,
+        totalBudget: i.totalBudget || (i.qty * (i.ratePerPcs || spk.ratePerPcs || 30000)),
+      })));
+    }
+    setIsModalOpen(true);
+  };
+
+  const handleDeleteSPK = async (spk: SPK) => {
+    if (window.confirm(`Apakah Anda yakin ingin menghapus dokumen SPK ${spk.spkNo} (${spk.vendorName})?`)) {
+      await deleteSPK(spk.id);
+    }
+  };
+
   const handleSelectProject = (pId: string) => {
     setSelectedProjectId(pId);
     const proj = projects.find(p => p.id === pId);
     if (proj) {
       setDeadline(proj.deadline || '');
+      const defaultRate = 30000;
+      const items: EditableSPKItem[] = proj.items.map(item => ({
+        selected: true,
+        productName: item.productName,
+        qty: item.qty,
+        material: item.material,
+        sizes: item.sizes || {},
+        sablonType: item.sablonType || '',
+        embroideryType: item.embroideryType || '',
+        ratePerPcs: defaultRate,
+        totalBudget: item.qty * defaultRate,
+      }));
+      setSelectedItemsState(items);
+    } else {
+      setSelectedItemsState([]);
     }
   };
 
-  const handleCreateSPKSubmit = (e: React.FormEvent) => {
+  const toggleItemSelection = (index: number) => {
+    setSelectedItemsState(prev => prev.map((item, i) => {
+      if (i === index) {
+        return { ...item, selected: !item.selected };
+      }
+      return item;
+    }));
+  };
+
+  const updateItemQty = (index: number, newQty: number) => {
+    setSelectedItemsState(prev => prev.map((item, i) => {
+      if (i === index) {
+        const q = Math.max(0, newQty);
+        return { ...item, qty: q, totalBudget: q * item.ratePerPcs };
+      }
+      return item;
+    }));
+  };
+
+  const updateItemRate = (index: number, newRate: number) => {
+    setSelectedItemsState(prev => prev.map((item, i) => {
+      if (i === index) {
+        const r = Math.max(0, newRate);
+        return { ...item, ratePerPcs: r, totalBudget: item.qty * r };
+      }
+      return item;
+    }));
+  };
+
+  const applyGlobalRate = (rate: number) => {
+    setGlobalRateInput(rate);
+    setSelectedItemsState(prev => prev.map(item => ({
+      ...item,
+      ratePerPcs: rate,
+      totalBudget: item.qty * rate,
+    })));
+  };
+
+  const handleSaveSPKSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const proj = projects.find(p => p.id === selectedProjectId);
     const vendor = vendors.find(v => v.id === selectedVendorId);
@@ -144,38 +296,61 @@ export const SPKModule: React.FC = () => {
       return;
     }
 
-    const totalQty = proj.items.reduce((sum, item) => sum + item.qty, 0);
-    const calculatedBudget = ratePerPcs * totalQty;
+    const activeItems = selectedItemsState.filter(i => i.selected && i.qty > 0);
+    if (activeItems.length === 0) {
+      alert('Pilih minimal 1 item produk dengan Qty > 0 untuk dikerjakan oleh vendor ini!');
+      return;
+    }
 
-    const spkItems = proj.items.map(item => ({
+    const totalBudget = activeItems.reduce((sum, item) => sum + item.totalBudget, 0);
+    const totalQty = activeItems.reduce((sum, item) => sum + item.qty, 0);
+    const avgRatePerPcs = totalQty > 0 ? Math.round(totalBudget / totalQty) : 0;
+
+    const spkItems: SPKItem[] = activeItems.map(item => ({
       productName: item.productName,
       qty: item.qty,
       material: item.material,
       sizes: item.sizes,
       sablonType: item.sablonType,
       embroideryType: item.embroideryType,
-      ratePerPcs: ratePerPcs,
-      totalBudget: item.qty * ratePerPcs,
+      ratePerPcs: item.ratePerPcs,
+      totalBudget: item.totalBudget,
     }));
 
-    createSPK({
-      projectId: proj.id,
-      projectName: proj.projectName,
-      vendorId: vendor.id,
-      vendorName: vendor.name,
-      vendorType: vendor.type,
-      deadline: deadline || proj.deadline,
-      notes: notes || `Harap dikerjakan presisi sesuai spesifikasi project ${proj.projectName}.`,
-      status: 'In Progress',
-      ratePerPcs: ratePerPcs,
-      totalBudget: calculatedBudget,
-      paidAmount: 0,
-      paymentStatus: 'Belum Dibayar',
-      items: spkItems,
-      attachments: proj.attachments || [],
-    });
+    if (editingSPK) {
+      await updateSPK(editingSPK.id, {
+        projectId: proj.id,
+        projectName: proj.projectName,
+        vendorId: vendor.id,
+        vendorName: vendor.name,
+        vendorType: vendor.type,
+        deadline: deadline || proj.deadline,
+        notes: notes || `Harap dikerjakan presisi sesuai spesifikasi project ${proj.projectName}.`,
+        ratePerPcs: avgRatePerPcs,
+        totalBudget: totalBudget,
+        items: spkItems,
+      });
+    } else {
+      createSPK({
+        projectId: proj.id,
+        projectName: proj.projectName,
+        vendorId: vendor.id,
+        vendorName: vendor.name,
+        vendorType: vendor.type,
+        deadline: deadline || proj.deadline,
+        notes: notes || `Harap dikerjakan presisi sesuai spesifikasi project ${proj.projectName}.`,
+        status: 'In Progress',
+        ratePerPcs: avgRatePerPcs,
+        totalBudget: totalBudget,
+        paidAmount: 0,
+        paymentStatus: 'Belum Dibayar',
+        items: spkItems,
+        attachments: proj.attachments || [],
+      });
+    }
 
     setIsModalOpen(false);
+    setEditingSPK(null);
     setSelectedProjectId('');
     setSelectedVendorId('');
     setNotes('');
@@ -501,6 +676,25 @@ export const SPKModule: React.FC = () => {
                     <span>PDF</span>
                   </button>
 
+                  {isAdmin && (
+                    <>
+                      <button
+                        onClick={() => handleEditSPK(spk)}
+                        className="py-2 px-3 bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/30 text-xs font-bold rounded-xl flex items-center justify-center gap-1.5 transition-colors"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                        <span>Edit SPK</span>
+                      </button>
+                      <button
+                        onClick={() => handleDeleteSPK(spk)}
+                        className="py-2 px-3 bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/30 text-xs font-bold rounded-xl flex items-center justify-center gap-1.5 transition-colors"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Hapus</span>
+                      </button>
+                    </>
+                  )}
+
                   {isAdmin && spk.paymentStatus !== 'Lunas' && (
                     <button
                       onClick={() => openPaymentModal(spk)}
@@ -654,6 +848,27 @@ export const SPKModule: React.FC = () => {
                       )}
                     </td>
                     <td className="px-4 py-3 text-right space-x-1.5 whitespace-nowrap">
+                      {isAdmin && (
+                        <>
+                          <button
+                            onClick={() => handleEditSPK(spk)}
+                            className="px-2.5 py-1 text-xs bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/30 font-semibold rounded-lg inline-flex items-center gap-1 transition-colors"
+                            title="Edit Rincian SPK"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                            <span>Edit</span>
+                          </button>
+                          <button
+                            onClick={() => handleDeleteSPK(spk)}
+                            className="px-2.5 py-1 text-xs bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/30 font-semibold rounded-lg inline-flex items-center gap-1 transition-colors"
+                            title="Hapus Dokumen SPK"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            <span>Hapus</span>
+                          </button>
+                        </>
+                      )}
+
                       {isAdmin && spk.paymentStatus !== 'Lunas' && (
                         <button
                           onClick={() => openPaymentModal(spk)}
@@ -714,61 +929,64 @@ export const SPKModule: React.FC = () => {
         </div>
       </div>
 
-      {/* Create SPK Modal */}
+      {/* Create / Edit SPK Modal */}
       {isModalOpen && (
         <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-xl shadow-2xl overflow-hidden">
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-3xl shadow-2xl overflow-hidden my-8">
             <div className="p-5 border-b border-slate-800 flex items-center justify-between">
               <h2 className="text-lg font-bold text-white flex items-center gap-2">
                 <ClipboardList className="w-5 h-5 text-amber-400" />
-                Terbitkan SPK ke Vendor
+                <span>{editingSPK ? `Edit SPK: ${editingSPK.spkNo}` : 'Terbitkan SPK ke Vendor'}</span>
               </h2>
               <button onClick={() => setIsModalOpen(false)} className="text-slate-400 hover:text-white p-1">
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <form onSubmit={handleCreateSPKSubmit} className="p-6 space-y-4">
-              <div>
-                <label className="block text-xs font-medium text-slate-400 mb-1">Pilih Project (Selagi Deal, SPK Langsung Siap Terbit)</label>
-                <select
-                  required
-                  value={selectedProjectId}
-                  onChange={(e) => handleSelectProject(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-700 text-white rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-amber-500"
-                >
-                  <option value="">-- Pilih Project --</option>
-                  {projects.map(p => {
-                    const isDeal = p.salesOrderNo || p.status !== 'Quotation';
-                    const dpStatus = p.paidDP > 0 ? 'DP 50%' : 'Tanpa DP (PT)';
-                    return (
-                      <option key={p.id} value={p.id}>
-                        {isDeal ? '✓ [DEAL] ' : '[DRAFT] '} {p.projectName} - {p.customerName} ({dpStatus})
+            <form onSubmit={handleSaveSPKSubmit} className="p-6 space-y-4 max-h-[80vh] overflow-y-auto">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-medium text-slate-400 mb-1">Pilih Project SO</label>
+                  <select
+                    required
+                    disabled={!!editingSPK}
+                    value={selectedProjectId}
+                    onChange={(e) => handleSelectProject(e.target.value)}
+                    className="w-full bg-slate-950 border border-slate-700 text-white rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-amber-500 disabled:opacity-60"
+                  >
+                    <option value="">-- Pilih Project --</option>
+                    {projects.map(p => {
+                      const isDeal = p.salesOrderNo || p.status !== 'Quotation';
+                      const dpStatus = p.paidDP > 0 ? 'DP 50%' : 'Tanpa DP (PT)';
+                      return (
+                        <option key={p.id} value={p.id}>
+                          {isDeal ? '✓ [DEAL] ' : '[DRAFT] '} {p.projectName} - {p.customerName} ({dpStatus})
+                        </option>
+                      );
+                    })}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-slate-400 mb-1">Pilih Vendor Penerima</label>
+                  <select
+                    required
+                    value={selectedVendorId}
+                    onChange={(e) => setSelectedVendorId(e.target.value)}
+                    className="w-full bg-slate-950 border border-slate-700 text-white rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-amber-500"
+                  >
+                    <option value="">-- Pilih Vendor --</option>
+                    {vendors.map(v => (
+                      <option key={v.id} value={v.id}>
+                        {v.name} ({v.type})
                       </option>
-                    );
-                  })}
-                </select>
+                    ))}
+                  </select>
+                </div>
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-slate-400 mb-1">Pilih Vendor Penerima</label>
-                <select
-                  required
-                  value={selectedVendorId}
-                  onChange={(e) => setSelectedVendorId(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-700 text-white rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-amber-500"
-                >
-                  <option value="">-- Pilih Vendor --</option>
-                  {vendors.map(v => (
-                    <option key={v.id} value={v.id}>
-                      {v.name} ({v.type})
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-slate-400 mb-1">Target Deadline</label>
+                <label className="block text-xs font-medium text-slate-400 mb-1">Target Deadline Pengerjaan</label>
                 <input
                   type="date"
                   required
@@ -778,66 +996,123 @@ export const SPKModule: React.FC = () => {
                 />
               </div>
 
-              {/* Vendor Budget & Rate Input */}
-              <div className="p-3.5 bg-slate-950 rounded-xl border border-slate-800 space-y-2">
-                <div className="flex items-center justify-between">
-                  <label className="block text-xs font-bold text-amber-400">
-                    Tarif / Ongkos Vendor Per Pcs (Rp/Pcs)
-                  </label>
-                  <span className="text-[10px] text-slate-400">
-                    Terintegrasi langsung ke HPP
-                  </span>
-                </div>
-                <div className="flex gap-2">
-                  <input
-                    type="number"
-                    required
-                    min={0}
-                    step={500}
-                    value={ratePerPcs}
-                    onChange={(e) => setRatePerPcs(Number(e.target.value))}
-                    className="w-full bg-slate-900 border border-slate-700 text-emerald-400 font-bold rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-amber-500"
-                  />
-                  <div className="flex items-center gap-1 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => setRatePerPcs(30000)}
-                      className="px-2 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded text-[11px] font-mono"
-                    >
-                      30rb
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setRatePerPcs(6000)}
-                      className="px-2 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded text-[11px] font-mono"
-                    >
-                      6rb
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setRatePerPcs(10000)}
-                      className="px-2 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded text-[11px] font-mono"
-                    >
-                      10rb
-                    </button>
+              {/* Rincian Produk & Item Order SPK (Split SPK Support) */}
+              {selectedProjectId && selectedItemsState.length > 0 && (
+                <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-3">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-800 pb-2">
+                    <div>
+                      <h3 className="text-xs font-bold text-amber-400 uppercase tracking-wider flex items-center gap-1.5">
+                        <Boxes className="w-4 h-4 text-amber-400" />
+                        Pilih Item Order yang Dikerjakan Vendor Ini
+                      </h3>
+                      <p className="text-[11px] text-slate-400">
+                        Pilih item produk & tentukan tarif khusus vendor ini (Bisa split multi SPK per vendor).
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 self-end sm:self-auto">
+                      <span className="text-[11px] text-slate-400">Set Massal:</span>
+                      <button
+                        type="button"
+                        onClick={() => applyGlobalRate(30000)}
+                        className="px-2 py-0.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs rounded border border-slate-700"
+                      >
+                        30rb
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => applyGlobalRate(15000)}
+                        className="px-2 py-0.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs rounded border border-slate-700"
+                      >
+                        15rb
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => applyGlobalRate(6000)}
+                        className="px-2 py-0.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs rounded border border-slate-700"
+                      >
+                        6rb
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-slate-900 text-slate-400 border-b border-slate-800">
+                        <tr>
+                          <th className="p-2 text-center w-10">Pilih</th>
+                          <th className="p-2">Rincian Produk Order</th>
+                          <th className="p-2 text-center w-24">Qty (pcs)</th>
+                          <th className="p-2 text-right w-36">Ongkos / Pcs (Rp)</th>
+                          <th className="p-2 text-right w-36">Subtotal (Rp)</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-800/60">
+                        {selectedItemsState.map((item, idx) => (
+                          <tr key={idx} className={item.selected ? 'bg-slate-900/60' : 'opacity-50 bg-slate-950'}>
+                            <td className="p-2 text-center">
+                              <input
+                                type="checkbox"
+                                checked={item.selected}
+                                onChange={() => toggleItemSelection(idx)}
+                                className="w-4 h-4 rounded border-slate-700 text-amber-500 focus:ring-amber-500 bg-slate-950 cursor-pointer"
+                              />
+                            </td>
+                            <td className="p-2">
+                              <div className="font-bold text-white">{item.productName}</div>
+                              <div className="text-[11px] text-slate-400">{item.material}</div>
+                            </td>
+                            <td className="p-2 text-center">
+                              <input
+                                type="number"
+                                min={0}
+                                disabled={!item.selected}
+                                value={item.qty}
+                                onChange={(e) => updateItemQty(idx, Number(e.target.value))}
+                                className="w-20 bg-slate-900 border border-slate-700 text-white rounded px-2 py-1 text-center font-semibold text-xs focus:outline-none focus:border-amber-500 disabled:opacity-40"
+                              />
+                            </td>
+                            <td className="p-2 text-right">
+                              <input
+                                type="number"
+                                min={0}
+                                step={500}
+                                disabled={!item.selected}
+                                value={item.ratePerPcs}
+                                onChange={(e) => updateItemRate(idx, Number(e.target.value))}
+                                className="w-28 bg-slate-900 border border-slate-700 text-emerald-400 rounded px-2 py-1 text-right font-bold text-xs focus:outline-none focus:border-amber-500 disabled:opacity-40"
+                              />
+                            </td>
+                            <td className="p-2 text-right font-bold text-emerald-400">
+                              {formatIDR(item.totalBudget)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  {/* Summary Box */}
+                  <div className="p-3 bg-slate-900 rounded-lg border border-slate-800 flex flex-wrap items-center justify-between text-xs gap-2">
+                    <div className="text-slate-400">
+                      Total Item Terpilih: <strong className="text-amber-400">{selectedItemsState.filter(i => i.selected).length} produk</strong>
+                      <span className="mx-2">•</span>
+                      Total Qty: <strong className="text-white">{selectedItemsState.filter(i => i.selected).reduce((sum, i) => sum + i.qty, 0)} pcs</strong>
+                    </div>
+                    <div className="text-right">
+                      <span className="text-slate-400">Estimasi Total Budget SPK: </span>
+                      <strong className="text-emerald-400 font-extrabold text-sm ml-1">
+                        {formatIDR(selectedItemsState.filter(i => i.selected).reduce((sum, i) => sum + i.totalBudget, 0))}
+                      </strong>
+                    </div>
                   </div>
                 </div>
-                {selectedProjectId && (
-                  <div className="text-xs text-slate-400 flex justify-between pt-1 border-t border-slate-800/80">
-                    <span>Estimasi Total Budget SPK:</span>
-                    <strong className="text-emerald-400 font-bold">
-                      {formatIDR(
-                        (projects.find(p => p.id === selectedProjectId)?.items.reduce((sum, item) => sum + item.qty, 0) || 0) * ratePerPcs
-                      )}
-                    </strong>
-                  </div>
-                )}
-              </div>
+              )}
 
               <div>
                 <label className="block text-xs font-medium text-slate-400 mb-1">Instruksi & Catatan Khusus Pengerjaan</label>
                 <textarea
-                  rows={3}
+                  rows={2}
                   placeholder="Contoh: Sambungan reflektif 3M presisi 2 baris, jahit rantai distro."
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
@@ -845,7 +1120,7 @@ export const SPKModule: React.FC = () => {
                 />
               </div>
 
-              <div className="flex items-center justify-end gap-3 pt-4">
+              <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-800">
                 <button
                   type="button"
                   onClick={() => setIsModalOpen(false)}
@@ -857,7 +1132,7 @@ export const SPKModule: React.FC = () => {
                   type="submit"
                   className="px-6 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm shadow-md"
                 >
-                  Terbitkan SPK
+                  {editingSPK ? 'Simpan Perubahan SPK' : 'Terbitkan SPK'}
                 </button>
               </div>
             </form>

@@ -111,6 +111,17 @@ export interface Project {
   updatedAt: string;
 }
 
+export interface SPKItem {
+  productName: string;
+  qty: number;
+  material: string;
+  sizes: { [sizeName: string]: number };
+  sablonType: string;
+  embroideryType: string;
+  ratePerPcs?: number;
+  totalBudget?: number;
+}
+
 export interface SPK {
   id: string;
   spkNo: string; // SPK/2026/07/001
@@ -129,16 +140,7 @@ export interface SPK {
   paidAmount?: number;  // Amount paid by konveksi to vendor
   paymentStatus?: 'Belum Dibayar' | 'DP / Sebagian' | 'Lunas';
 
-  items: {
-    productName: string;
-    qty: number;
-    material: string;
-    sizes: { [sizeName: string]: number };
-    sablonType: string;
-    embroideryType: string;
-    ratePerPcs?: number;
-    totalBudget?: number;
-  }[];
+  items: SPKItem[];
   attachments: DesignAttachment[];
   pdfDataUri?: string; // Auto-generated Base64 PDF saved in database
   pdfUrl?: string;     // Direct shareable link to PDF SPK

@@ -100,6 +100,8 @@ interface ERPContextType {
 
   // SPK
   createSPK: (spkData: Omit<SPK, 'id' | 'spkNo' | 'createdAt'>) => SPK;
+  updateSPK: (spkId: string, updates: Partial<SPK>) => Promise<void>;
+  deleteSPK: (spkId: string) => Promise<void>;
   updateSPKStatus: (spkId: string, status: 'Pending' | 'In Progress' | 'Completed') => void;
   recordSPKPayment: (spkId: string, amount: number, account: string, date: string, notes?: string, attachmentUrl?: string) => void;
 
@@ -112,7 +114,7 @@ interface ERPContextType {
   // BOM & Purchasing
   addBOMItem: (item: Omit<BOMItem, 'id'>) => void;
   deleteBOMItem: (id: string) => void;
-  markBOMPurchased: (id: string, actualPricePerUnit: number, supplier: string, attachmentUrl?: string) => void;
+  markBOMPurchased: (id: string, actualPricePerUnit: number, supplier: string, attachmentUrl?: string, account?: string) => void;
   fulfillBOMFromStock: (id: string, customSupplier?: string) => void;
 
   // Inventory
@@ -123,6 +125,7 @@ interface ERPContextType {
   updateFinanceTransaction: (id: string, updates: Partial<FinanceTransaction>) => Promise<void>;
   deleteFinanceTransaction: (id: string) => Promise<void>;
   recordTransfer: (fromAccount: string, toAccount: string, amount: number, date: string, notes?: string, attachmentUrl?: string) => void;
+  getAccountBalance: (accountName: string) => number;
 
   // Kanban Workflow
   updateProjectKanbanStage: (projectId: string, stageId: string) => void;
@@ -578,6 +581,26 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return tempSPK;
   };
 
+  const updateSPK = async (spkId: string, updates: Partial<SPK>) => {
+    const current = spks.find(s => s.id === spkId);
+    if (!current) return;
+    const updatedSPK = { ...current, ...updates };
+    try {
+      if (!updatedSPK.pdfUrl) {
+        updatedSPK.pdfUrl = getSPKShareableUrl(updatedSPK);
+      }
+    } catch (e) {
+      console.warn('PDF URL update error:', e);
+    }
+    let firestoreSPK = { ...updatedSPK };
+    delete firestoreSPK.pdfDataUri;
+    await updateDoc(doc(db, 'spks', spkId), sanitizeForFirestore(firestoreSPK));
+  };
+
+  const deleteSPK = async (spkId: string) => {
+    await deleteDoc(doc(db, 'spks', spkId));
+  };
+
   const updateSPKStatus = (spkId: string, status: 'Pending' | 'In Progress' | 'Completed') => {
     updateDoc(doc(db, 'spks', spkId), sanitizeForFirestore({ status }));
 
@@ -680,7 +703,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     deleteDoc(doc(db, 'bomItems', id));
   };
 
-  const markBOMPurchased = (id: string, actualPricePerUnit: number, supplier: string, attachmentUrl?: string) => {
+  const markBOMPurchased = (id: string, actualPricePerUnit: number, supplier: string, attachmentUrl?: string, account?: string) => {
     const target = bomItems.find(b => b.id === id);
     if (!target) return;
 
@@ -703,7 +726,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       type: 'EXPENSE_MATERIAL',
       category: 'Pembelian Material',
       amount: actualTotalCost,
-      account: 'Bank BCA',
+      account: account || 'Bank BCA Utama',
       notes: `Pembelian Material (BOM): ${target.materialName} (${target.qty} ${target.unit})`,
       paymentStatus: 'Lunas',
       attachmentUrl,
@@ -1012,14 +1035,6 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     // Total Selling Price
     const sellingPrice = proj.totalSellingPrice || proj.items?.reduce((s, i) => s + (i.totalPrice || (i.qty * i.unitPrice)), 0) || 0;
 
-    // Fallback: If no BOM items, SPKs, or transactions exist yet for a new project with items, estimate HPP dynamically
-    if (costMaterial === 0 && proj.items && proj.items.length > 0) {
-      costMaterial = Math.round(sellingPrice * 0.45);
-    }
-    if (costLabor === 0 && proj.items && proj.items.length > 0) {
-      costLabor = Math.round(sellingPrice * 0.20);
-    }
-
     const totalActualHPP = costMaterial + costLabor + costOverhead;
     const actualProfit = sellingPrice - totalActualHPP;
     const marginPercent = sellingPrice > 0 ? Math.round((actualProfit / sellingPrice) * 100) : 0;
@@ -1046,6 +1061,25 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       paidIncome,
       outstandingIncome,
     };
+  };
+
+  const getAccountBalance = (accountName: string): number => {
+    const bankObj = bankAccounts.find(b => b.name === accountName);
+    let balance = bankObj ? (bankObj.initialBalance || 0) : 0;
+
+    financeTransactions.forEach(t => {
+      const isIncome = t.type === 'INCOME_DP' || t.type === 'INCOME_PELUNASAN' || t.category?.includes('Pemasukan') || t.category?.includes('DP') || t.category?.includes('Pelunasan') || t.category?.includes('Modal');
+      if (isIncome) {
+        if (t.account === accountName) balance += t.amount;
+      } else if (t.type === 'TRANSFER') {
+        if (t.account === accountName) balance -= t.amount;
+        if (t.toAccount === accountName) balance += t.amount;
+      } else {
+        if (t.account === accountName) balance -= t.amount;
+      }
+    });
+
+    return balance;
   };
 
   const getAllProjectsProfitReports = (): ProjectProfitReport[] => {
@@ -1101,6 +1135,8 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         recordFinalPayment,
 
         createSPK,
+        updateSPK,
+        deleteSPK,
         updateSPKStatus,
         recordSPKPayment,
 
@@ -1120,6 +1156,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         updateFinanceTransaction,
         deleteFinanceTransaction,
         recordTransfer,
+        getAccountBalance,
 
         updateProjectKanbanStage,
         addKanbanStage,
