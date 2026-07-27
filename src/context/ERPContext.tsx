@@ -25,7 +25,9 @@ import {
   UserAccount,
   ProjectProfitReport,
   DesignAttachment,
-  TransactionCategory
+  TransactionCategory,
+  FixedAsset,
+  DebtItem
 } from '../types';
 import { generateSPKPDFDataUri, getSPKShareableUrl } from '../utils/spkPdf';
 import { compressBase64Image } from '../utils/imageCompressor';
@@ -42,7 +44,9 @@ import {
   initialKanbanStages,
   initialUsers,
   initialBankAccounts,
-  initialTransactionCategories
+  initialTransactionCategories,
+  initialFixedAssets,
+  initialDebts
 } from '../initialData';
 
 interface ERPContextType {
@@ -55,6 +59,8 @@ interface ERPContextType {
   spks: SPK[];
   financeTransactions: FinanceTransaction[];
   bankAccounts: BankAccount[];
+  fixedAssets: FixedAsset[];
+  debts: DebtItem[];
   kanbanStages: KanbanStage[];
   users: UserAccount[];
   currentUser: UserAccount | null;
@@ -67,6 +73,16 @@ interface ERPContextType {
   searchQuery: string;
   setSearchQuery: (query: string) => void;
   isFirebaseOnline: boolean;
+
+  // Fixed Assets Management (Mesin & Peralatan)
+  addFixedAsset: (asset: Omit<FixedAsset, 'id'>, recordTransaction?: boolean, paymentAccount?: string) => Promise<FixedAsset>;
+  updateFixedAsset: (id: string, updates: Partial<FixedAsset>) => Promise<void>;
+  deleteFixedAsset: (id: string) => Promise<void>;
+
+  // Debt & Loan Management (Hutang, Piutang, Pinjaman Pemilik)
+  addDebt: (debt: Omit<DebtItem, 'id' | 'paidAmount' | 'remainingAmount' | 'status'>, recordCashInjection?: boolean, depositAccount?: string) => Promise<DebtItem>;
+  recordDebtPayment: (debtId: string, amount: number, accountName: string, date: string, notes?: string) => Promise<void>;
+  deleteDebt: (id: string) => Promise<void>;
   
   // Account Management
   addUserAccount: (acc: Omit<UserAccount, 'id' | 'createdAt'>) => Promise<UserAccount>;
@@ -180,6 +196,8 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [spks, setSpks] = useState<SPK[]>([]);
   const [financeTransactions, setFinanceTransactions] = useState<FinanceTransaction[]>([]);
   const [bankAccounts, setBankAccounts] = useState<BankAccount[]>([]);
+  const [fixedAssets, setFixedAssets] = useState<FixedAsset[]>([]);
+  const [debts, setDebts] = useState<DebtItem[]>([]);
   const [transactionCategories, setTransactionCategories] = useState<TransactionCategory[]>([]);
   const [kanbanStages, setKanbanStages] = useState<KanbanStage[]>([]);
   const [users, setUsers] = useState<UserAccount[]>([]);
@@ -272,6 +290,8 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setupCollectionSync('spks', initialSPKs, setSpks);
     setupCollectionSync('financeTransactions', initialFinanceTransactions, setFinanceTransactions);
     setupCollectionSync('bankAccounts', initialBankAccounts, setBankAccounts);
+    setupCollectionSync('fixedAssets', initialFixedAssets, setFixedAssets);
+    setupCollectionSync('debts', initialDebts, setDebts);
     setupCollectionSync('transactionCategories', initialTransactionCategories, setTransactionCategories);
     setupCollectionSync('kanbanStages', initialKanbanStages, setKanbanStages);
     setupCollectionSync('users', initialUsers, setUsers);
@@ -878,6 +898,141 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
+  // Fixed Assets Management (Mesin & Peralatan)
+  const addFixedAsset = async (
+    asset: Omit<FixedAsset, 'id'>, 
+    recordTransaction: boolean = false, 
+    paymentAccount?: string
+  ): Promise<FixedAsset> => {
+    const id = 'fa-' + Date.now();
+    const newAsset: FixedAsset = { ...asset, id, createdAt: new Date().toISOString() };
+    setFixedAssets(prev => [newAsset, ...prev]);
+    try {
+      await setDoc(doc(db, 'fixedAssets', id), sanitizeForFirestore(newAsset));
+    } catch (e) {
+      console.error('Error adding fixed asset to Firestore:', e);
+    }
+
+    if (recordTransaction && paymentAccount && asset.purchasePrice > 0) {
+      addFinanceTransaction({
+        date: asset.purchaseDate || new Date().toISOString().split('T')[0],
+        type: 'EXPENSE_OPERATIONAL',
+        category: 'Pembelian Aset / Mesin Production',
+        amount: asset.purchasePrice,
+        account: paymentAccount,
+        notes: `Pembelian Aset Tetap: ${asset.name} (${asset.category})`,
+        paymentStatus: 'Lunas',
+      });
+    }
+
+    return newAsset;
+  };
+
+  const updateFixedAsset = async (id: string, updates: Partial<FixedAsset>) => {
+    setFixedAssets(prev => prev.map(f => f.id === id ? { ...f, ...updates } : f));
+    try {
+      await updateDoc(doc(db, 'fixedAssets', id), sanitizeForFirestore(updates));
+    } catch (e) {
+      console.error('Error updating fixed asset in Firestore:', e);
+    }
+  };
+
+  const deleteFixedAsset = async (id: string) => {
+    setFixedAssets(prev => prev.filter(f => f.id !== id));
+    try {
+      await deleteDoc(doc(db, 'fixedAssets', id));
+    } catch (e) {
+      console.error('Error deleting fixed asset from Firestore:', e);
+    }
+  };
+
+  // Debt & Loan Management (Hutang, Piutang, Pinjaman Pemilik)
+  const addDebt = async (
+    debt: Omit<DebtItem, 'id' | 'paidAmount' | 'remainingAmount' | 'status'>,
+    recordCashInjection: boolean = true,
+    depositAccount?: string
+  ): Promise<DebtItem> => {
+    const id = 'debt-' + Date.now();
+    const newDebt: DebtItem = {
+      ...debt,
+      id,
+      paidAmount: 0,
+      remainingAmount: debt.initialAmount,
+      status: 'Belum Lunas',
+      createdAt: new Date().toISOString()
+    };
+
+    setDebts(prev => [newDebt, ...prev]);
+    try {
+      await setDoc(doc(db, 'debts', id), sanitizeForFirestore(newDebt));
+    } catch (e) {
+      console.error('Error adding debt to Firestore:', e);
+    }
+
+    if (recordCashInjection && depositAccount && debt.initialAmount > 0) {
+      addFinanceTransaction({
+        date: new Date().toISOString().split('T')[0],
+        type: 'INCOME_DP',
+        category: debt.type === 'HUTANG_PEMILIK' ? 'Suntikan Modal / Investasi Owner' : 'Pencairan Pinjaman / Utang Usaha',
+        amount: debt.initialAmount,
+        account: depositAccount,
+        notes: `Pencairan ${debt.title} (${debt.counterparty})`,
+        paymentStatus: 'Lunas',
+      });
+    }
+
+    return newDebt;
+  };
+
+  const recordDebtPayment = async (
+    debtId: string, 
+    amount: number, 
+    accountName: string, 
+    date: string, 
+    notes?: string
+  ) => {
+    const target = debts.find(d => d.id === debtId);
+    if (!target) return;
+
+    const newPaid = target.paidAmount + amount;
+    const newRemaining = Math.max(0, target.initialAmount - newPaid);
+    const newStatus = newRemaining === 0 ? 'Lunas' : 'Belum Lunas';
+
+    const updates = {
+      paidAmount: newPaid,
+      remainingAmount: newRemaining,
+      status: newStatus as 'Belum Lunas' | 'Lunas'
+    };
+
+    setDebts(prev => prev.map(d => d.id === debtId ? { ...d, ...updates } : d));
+    try {
+      await updateDoc(doc(db, 'debts', debtId), sanitizeForFirestore(updates));
+    } catch (e) {
+      console.error('Error updating debt payment in Firestore:', e);
+    }
+
+    // Record expense transaction (or income if it was piutang receiving money)
+    const isPiutang = target.type === 'PIUTANG_CUSTOMER' || target.type === 'PIUTANG_LAINNYA';
+    addFinanceTransaction({
+      date: date || new Date().toISOString().split('T')[0],
+      type: isPiutang ? 'INCOME_PELUNASAN' : 'EXPENSE_OPERATIONAL',
+      category: isPiutang ? 'Penerimaan Piutang' : 'Pembayaran Hutang / Pinjaman',
+      amount,
+      account: accountName,
+      notes: notes || `${isPiutang ? 'Penerimaan Piutang' : 'Pembayaran Hutang'}: ${target.title} (${target.counterparty})`,
+      paymentStatus: 'Lunas',
+    });
+  };
+
+  const deleteDebt = async (id: string) => {
+    setDebts(prev => prev.filter(d => d.id !== id));
+    try {
+      await deleteDoc(doc(db, 'debts', id));
+    } catch (e) {
+      console.error('Error deleting debt from Firestore:', e);
+    }
+  };
+
   // Master Kategori Transaksi CRUD
   const addTransactionCategory = async (cat: Omit<TransactionCategory, 'id'>): Promise<TransactionCategory> => {
     const id = 'cat-' + Date.now();
@@ -1098,6 +1253,8 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         spks,
         financeTransactions,
         bankAccounts,
+        fixedAssets,
+        debts,
         transactionCategories,
         kanbanStages: [...kanbanStages].sort((a, b) => (a.order || 0) - (b.order || 0)),
         users,
@@ -1111,6 +1268,14 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         searchQuery,
         setSearchQuery,
         isFirebaseOnline,
+
+        addFixedAsset,
+        updateFixedAsset,
+        deleteFixedAsset,
+
+        addDebt,
+        recordDebtPayment,
+        deleteDebt,
 
         addUserAccount,
         updateUserAccount,

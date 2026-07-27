@@ -10,7 +10,9 @@ import {
   BOMItem,
   UserAccount,
   BankAccount,
-  TransactionCategory
+  TransactionCategory,
+  FixedAsset,
+  DebtItem
 } from './types';
 
 export const initialTransactionCategories: TransactionCategory[] = [
@@ -124,3 +126,32 @@ export const initialBOMItems: BOMItem[] = [];
 export const initialInventory: InventoryItem[] = [];
 
 export const initialFinanceTransactions: FinanceTransaction[] = [];
+
+export const initialFixedAssets: FixedAsset[] = [
+  {
+    id: 'fa-1',
+    name: 'Mesin Jahit High Speed Juki DDL-8700',
+    category: 'Mesin Production',
+    purchaseDate: '2025-10-12',
+    purchasePrice: 4500000,
+    usefulLifeYears: 5,
+    status: 'Aktif',
+    fundingAccount: 'Bank BCA Utama',
+    notes: 'Mesin jahit utama konveksi',
+    createdAt: new Date().toISOString()
+  },
+  {
+    id: 'fa-2',
+    name: 'Mesin Obras 4 Benang Yamato',
+    category: 'Mesin Production',
+    purchaseDate: '2025-11-20',
+    purchasePrice: 5200000,
+    usefulLifeYears: 5,
+    status: 'Aktif',
+    fundingAccount: 'Bank BCA Utama',
+    notes: 'Mesin obras pinggir kaos & kemeja',
+    createdAt: new Date().toISOString()
+  }
+];
+
+export const initialDebts: DebtItem[] = [];

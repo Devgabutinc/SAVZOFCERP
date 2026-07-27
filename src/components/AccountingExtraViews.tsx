@@ -1,0 +1,1053 @@
+import React from 'react';
+import { 
+  FixedAsset, 
+  DebtItem, 
+  BankAccount, 
+  Project, 
+  SPK, 
+  InventoryItem 
+} from '../types';
+import { 
+  Scale, 
+  Wrench, 
+  HandCoins, 
+  Plus, 
+  CheckCircle2, 
+  X, 
+  Building2, 
+  Wallet, 
+  Coins, 
+  ShieldAlert, 
+  ArrowUpRight, 
+  ArrowDownRight, 
+  Layers, 
+  Truck, 
+  FileText,
+  DollarSign,
+  TrendingUp,
+  CreditCard,
+  UserCheck
+} from 'lucide-react';
+
+interface NeracaViewProps {
+  bankAccounts: BankAccount[];
+  fixedAssets: FixedAsset[];
+  debts: DebtItem[];
+  projects: Project[];
+  spks: SPK[];
+  inventory: InventoryItem[];
+  getAccountBalance: (bankName: string) => number;
+  formatIDR: (val: number) => void | string;
+  openQuickOwnerLoanModal: () => void;
+  openAssetModal: () => void;
+}
+
+export const NeracaView: React.FC<NeracaViewProps> = ({
+  bankAccounts,
+  fixedAssets,
+  debts,
+  projects,
+  spks,
+  inventory,
+  getAccountBalance,
+  formatIDR,
+  openQuickOwnerLoanModal,
+  openAssetModal
+}) => {
+  // Aset Lancar / Liquid
+  const totalLiquidCash = bankAccounts.reduce((sum, b) => sum + getAccountBalance(b.name), 0);
+  const totalInventoryVal = inventory.reduce((sum, item) => sum + (item.currentStock * item.avgUnitPrice), 0);
+  const totalProjectReceivables = projects.reduce((sum, p) => sum + Math.max(0, (p.totalSellingPrice || 0) - (p.paidDP || 0) - (p.paidFinal || 0)), 0);
+  const manualPiutang = debts
+    .filter(d => (d.type === 'PIUTANG_CUSTOMER' || d.type === 'PIUTANG_LAINNYA') && d.status === 'Belum Lunas')
+    .reduce((sum, d) => sum + d.remainingAmount, 0);
+  
+  const totalAsetLancar = totalLiquidCash + totalInventoryVal + totalProjectReceivables + manualPiutang;
+
+  // Aset Tetap / Mesin & Peralatan
+  const totalFixedAssetsCost = fixedAssets
+    .filter(f => f.status !== 'Dijual / Afkir')
+    .reduce((sum, f) => sum + f.purchasePrice, 0);
+
+  const totalAssets = totalAsetLancar + totalFixedAssetsCost;
+
+  // Kewajiban / Hutang
+  const totalOwnerLoans = debts
+    .filter(d => d.type === 'HUTANG_PEMILIK' && d.status === 'Belum Lunas')
+    .reduce((sum, d) => sum + d.remainingAmount, 0);
+
+  const totalVendorSPKDebt = spks
+    .filter(s => s.status !== 'Completed')
+    .reduce((sum, s) => sum + Math.max(0, (s.totalBudget || 0) - (s.paidAmount || 0)), 0);
+
+  const totalSupplierDebts = debts
+    .filter(d => d.type !== 'HUTANG_PEMILIK' && !d.type.startsWith('PIUTANG') && d.status === 'Belum Lunas')
+    .reduce((sum, d) => sum + d.remainingAmount, 0);
+
+  const totalLiabilities = totalOwnerLoans + totalVendorSPKDebt + totalSupplierDebts;
+
+  // Ekuitas / Modal Bersih
+  const netEquity = totalAssets - totalLiabilities;
+
+  return (
+    <div className="space-y-6">
+      {/* Executive Neraca Banner */}
+      <div className="bg-slate-900 p-6 rounded-2xl border border-slate-800 shadow-xl relative overflow-hidden">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 relative z-10">
+          <div>
+            <span className="text-xs font-mono font-bold text-amber-400 uppercase tracking-widest block mb-1">
+              FINANCIAL BALANCE SHEET • SAVZ ERP
+            </span>
+            <h2 className="text-2xl font-black text-white tracking-tight flex items-center gap-2">
+              <Scale className="w-6 h-6 text-amber-400" />
+              Laporan Posisi Keuangan & Neraca
+            </h2>
+            <p className="text-xs text-slate-400 mt-1 max-w-2xl">
+              Sinkronisasi realtime antara Kas & Bank, Nilai Stok Material, Piutang Customer, Nilai Mesin Jahit/Bordir (Aset Mati), serta Pinjaman Pemilik & Hutang Vendor.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              onClick={openQuickOwnerLoanModal}
+              className="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs rounded-xl shadow-lg border border-indigo-400/30 flex items-center gap-2 transition-all"
+            >
+              <HandCoins className="w-4 h-4 text-amber-300" />
+              <span>+ Pinjaman Pemilik (10Jt Mesin Bordir)</span>
+            </button>
+            <button
+              onClick={openAssetModal}
+              className="px-4 py-2.5 bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs rounded-xl shadow-lg border border-purple-400/30 flex items-center gap-2 transition-all"
+            >
+              <Wrench className="w-4 h-4 text-amber-300" />
+              <span>+ Catat Mesin Baru</span>
+            </button>
+          </div>
+        </div>
+
+        {/* 4 Summary Cards Top */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mt-6 pt-6 border-t border-slate-800">
+          <div className="bg-slate-950 p-4 rounded-xl border border-slate-800">
+            <span className="text-[10px] font-mono text-slate-400 uppercase block">1. Total Aset Lancar (Hidup)</span>
+            <div className="text-xl font-black text-emerald-400 mt-1">{formatIDR(totalAsetLancar)}</div>
+            <span className="text-[10px] text-slate-500 mt-1 block">Kas/Bank + Gudang + Piutang</span>
+          </div>
+
+          <div className="bg-slate-950 p-4 rounded-xl border border-slate-800">
+            <span className="text-[10px] font-mono text-slate-400 uppercase block">2. Total Aset Tetap (Mati/Mesin)</span>
+            <div className="text-xl font-black text-purple-400 mt-1">{formatIDR(totalFixedAssetsCost)}</div>
+            <span className="text-[10px] text-slate-500 mt-1 block">{fixedAssets.length} Mesin & Peralatan Workshop</span>
+          </div>
+
+          <div className="bg-slate-950 p-4 rounded-xl border border-slate-800">
+            <span className="text-[10px] font-mono text-slate-400 uppercase block">3. Total Kewajiban (Hutang)</span>
+            <div className="text-xl font-black text-rose-400 mt-1">{formatIDR(totalLiabilities)}</div>
+            <span className="text-[10px] text-slate-500 mt-1 block">Pinjaman Pemilik + Vendor + Supplier</span>
+          </div>
+
+          <div className="bg-slate-950 p-4 rounded-xl border border-amber-500/30 bg-amber-500/5">
+            <span className="text-[10px] font-mono text-amber-400 uppercase block font-bold">4. Ekuitas / Modal Bersih</span>
+            <div className="text-xl font-black text-amber-400 mt-1">{formatIDR(netEquity)}</div>
+            <span className="text-[10px] text-slate-400 mt-1 block">Total Aset - Total Kewajiban</span>
+          </div>
+        </div>
+      </div>
+
+      {/* Detailed Balance Sheet Sections */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {/* LEFT COLUMN: AKTIVA / ASET */}
+        <div className="space-y-6">
+          {/* Aset Lancar */}
+          <div className="bg-slate-900 p-5 rounded-2xl border border-slate-800 space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+              <h3 className="font-bold text-white text-sm flex items-center gap-2">
+                <Wallet className="w-4 h-4 text-emerald-400" />
+                A. ASET LANCAR / LIKUID ({formatIDR(totalAsetLancar)})
+              </h3>
+              <span className="text-[10px] font-mono text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20 font-bold">
+                SIAP PAKAI
+              </span>
+            </div>
+
+            <div className="space-y-3 text-xs">
+              {/* Bank Balances */}
+              <div className="bg-slate-950 p-3.5 rounded-xl border border-slate-800">
+                <div className="flex justify-between font-bold text-slate-200 mb-2">
+                  <span>Kas & Rekening Bank</span>
+                  <span className="text-emerald-400 font-mono">{formatIDR(totalLiquidCash)}</span>
+                </div>
+                <div className="space-y-1.5 pt-2 border-t border-slate-800 text-slate-400 font-mono text-[11px]">
+                  {bankAccounts.map(b => (
+                    <div key={b.id} className="flex justify-between">
+                      <span>• {b.name} ({b.bankName})</span>
+                      <span className="text-slate-200">{formatIDR(getAccountBalance(b.name))}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Inventory Stock */}
+              <div className="bg-slate-950 p-3.5 rounded-xl border border-slate-800 flex justify-between items-center">
+                <div>
+                  <span className="font-bold text-slate-200 block">Nilai Stok Material & Gudang</span>
+                  <span className="text-[10px] text-slate-400">Terkalkulasi otomatis dari persediaan bahan baku</span>
+                </div>
+                <span className="text-amber-400 font-mono font-bold text-sm">{formatIDR(totalInventoryVal)}</span>
+              </div>
+
+              {/* Receivables */}
+              <div className="bg-slate-950 p-3.5 rounded-xl border border-slate-800 space-y-2">
+                <div className="flex justify-between font-bold text-slate-200">
+                  <span>Piutang Customer (Unpaid Orders)</span>
+                  <span className="text-blue-400 font-mono">{formatIDR(totalProjectReceivables + manualPiutang)}</span>
+                </div>
+                <div className="text-[11px] text-slate-400 space-y-1 font-mono pt-1 border-t border-slate-800">
+                  <div className="flex justify-between">
+                    <span>• Sisa Tagihan Project Customer ({projects.filter(p => (p.totalSellingPrice||0) > (p.paidDP||0)+(p.paidFinal||0)).length} Order)</span>
+                    <span>{formatIDR(totalProjectReceivables)}</span>
+                  </div>
+                  {manualPiutang > 0 && (
+                    <div className="flex justify-between">
+                      <span>• Piutang Lainnya / Customer Manual</span>
+                      <span>{formatIDR(manualPiutang)}</span>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Aset Tetap / Mesin */}
+          <div className="bg-slate-900 p-5 rounded-2xl border border-slate-800 space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+              <h3 className="font-bold text-white text-sm flex items-center gap-2">
+                <Wrench className="w-4 h-4 text-purple-400" />
+                B. ASET TETAP & MESIN PRODUKSI ({formatIDR(totalFixedAssetsCost)})
+              </h3>
+              <button
+                onClick={openAssetModal}
+                className="text-[11px] text-purple-400 hover:underline font-bold flex items-center gap-1"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>+ Beli Mesin</span>
+              </button>
+            </div>
+
+            <div className="space-y-2">
+              {fixedAssets.length === 0 ? (
+                <div className="text-center py-6 text-slate-500 text-xs bg-slate-950 rounded-xl border border-slate-800">
+                  Belum ada daftar mesin / aset tetap yang dicatat. Klik "+ Catat Mesin Baru" untuk menambah mesin jahit / bordir.
+                </div>
+              ) : (
+                fixedAssets.map(fa => (
+                  <div key={fa.id} className="bg-slate-950 p-3 rounded-xl border border-slate-800 flex items-center justify-between">
+                    <div>
+                      <h4 className="font-bold text-white text-xs">{fa.name}</h4>
+                      <span className="text-[10px] text-slate-400">{fa.category} • Beli: {fa.purchaseDate} • Masa: {fa.usefulLifeYears} thn</span>
+                    </div>
+                    <div className="text-right">
+                      <div className="font-mono font-bold text-purple-300 text-xs">{formatIDR(fa.purchasePrice)}</div>
+                      <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                        {fa.status}
+                      </span>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* RIGHT COLUMN: PASIVA / KEWAJIBAN & EKUITAS */}
+        <div className="space-y-6">
+          {/* Kewajiban / Hutang */}
+          <div className="bg-slate-900 p-5 rounded-2xl border border-slate-800 space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+              <h3 className="font-bold text-white text-sm flex items-center gap-2">
+                <HandCoins className="w-4 h-4 text-rose-400" />
+                C. KEWAJIBAN & HUTANG USAHA ({formatIDR(totalLiabilities)})
+              </h3>
+              <button
+                onClick={openQuickOwnerLoanModal}
+                className="text-[11px] text-indigo-400 hover:underline font-bold flex items-center gap-1"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>+ Pinjaman Pemilik</span>
+              </button>
+            </div>
+
+            <div className="space-y-3 text-xs">
+              {/* Owner Loans */}
+              <div className="bg-slate-950 p-3.5 rounded-xl border border-indigo-500/30 bg-indigo-500/5">
+                <div className="flex justify-between font-bold text-white mb-1">
+                  <span className="flex items-center gap-1.5 text-indigo-300">
+                    <UserCheck className="w-3.5 h-3.5" />
+                    Pinjaman Pemilik (Owner Capital Loan)
+                  </span>
+                  <span className="text-indigo-400 font-mono">{formatIDR(totalOwnerLoans)}</span>
+                </div>
+                <p className="text-[10px] text-slate-400">
+                  Dana segar disuntikkan pemilik untuk pembukaan workshop, pembelian/pengangkutan mesin.
+                </p>
+                {debts.filter(d => d.type === 'HUTANG_PEMILIK').map(d => (
+                  <div key={d.id} className="mt-2 pt-2 border-t border-slate-800 flex justify-between text-[11px] font-mono">
+                    <span className="text-slate-300">{d.title}</span>
+                    <span className="text-amber-400 font-bold">{formatIDR(d.remainingAmount)}</span>
+                  </div>
+                ))}
+              </div>
+
+              {/* Vendor & SPK Debt */}
+              <div className="bg-slate-950 p-3.5 rounded-xl border border-slate-800 space-y-2">
+                <div className="flex justify-between font-bold text-slate-200">
+                  <span>Hutang Vendor Jahit/Sablon (Unpaid SPKs)</span>
+                  <span className="text-rose-400 font-mono">{formatIDR(totalVendorSPKDebt)}</span>
+                </div>
+                <div className="text-[10px] text-slate-400">
+                  Kewajiban pembayaran ongkos kerja CMT & Vendor Sablon pada SPK aktif.
+                </div>
+              </div>
+
+              {/* Supplier & Other Debts */}
+              {totalSupplierDebts > 0 && (
+                <div className="bg-slate-950 p-3.5 rounded-xl border border-slate-800 flex justify-between items-center">
+                  <div>
+                    <span className="font-bold text-slate-200 block">Hutang Supplier Material & Bank</span>
+                    <span className="text-[10px] text-slate-400">Kewajiban kain, benang, & kredit usaha</span>
+                  </div>
+                  <span className="text-rose-400 font-mono font-bold">{formatIDR(totalSupplierDebts)}</span>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Ekuitas & Balance Verification */}
+          <div className="bg-slate-900 p-5 rounded-2xl border border-amber-500/30 space-y-4 bg-gradient-to-br from-slate-900 to-amber-950/20">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+              <h3 className="font-bold text-amber-400 text-sm flex items-center gap-2">
+                <ShieldAlert className="w-4 h-4 text-amber-400" />
+                D. PERSAMAAN AKUNTANSI & EKUITAS
+              </h3>
+              <span className="text-[10px] font-mono text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/20 font-bold">
+                ASET = PASIVA
+              </span>
+            </div>
+
+            <div className="space-y-3 text-xs font-mono">
+              <div className="flex justify-between items-center p-2.5 bg-slate-950 rounded-xl border border-slate-800">
+                <span className="text-slate-400">Total Aset (Lancar + Tetap):</span>
+                <span className="text-white font-bold">{formatIDR(totalAssets)}</span>
+              </div>
+
+              <div className="flex justify-between items-center p-2.5 bg-slate-950 rounded-xl border border-slate-800">
+                <span className="text-slate-400">Total Kewajiban (Hutang):</span>
+                <span className="text-rose-400 font-bold">{formatIDR(totalLiabilities)}</span>
+              </div>
+
+              <div className="flex justify-between items-center p-3 bg-amber-500/10 rounded-xl border border-amber-500/30">
+                <span className="text-amber-300 font-bold">Ekuitas Modal Bersih:</span>
+                <span className="text-amber-400 font-black text-base">{formatIDR(netEquity)}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+// ==========================================
+// 2. HUTANG & PIUTANG VIEW
+// ==========================================
+interface HutangPiutangViewProps {
+  debts: DebtItem[];
+  bankAccounts: BankAccount[];
+  formatIDR: (val: number) => void | string;
+  openQuickOwnerLoanModal: () => void;
+  openDebtModal: () => void;
+  onOpenPayDebt: (debt: DebtItem) => void;
+  onDeleteDebt: (id: string) => void;
+}
+
+export const HutangPiutangView: React.FC<HutangPiutangViewProps> = ({
+  debts,
+  bankAccounts,
+  formatIDR,
+  openQuickOwnerLoanModal,
+  openDebtModal,
+  onOpenPayDebt,
+  onDeleteDebt
+}) => {
+  const ownerLoans = debts.filter(d => d.type === 'HUTANG_PEMILIK');
+  const supplierDebts = debts.filter(d => d.type === 'HUTANG_SUPPLIER' || d.type === 'HUTANG_BANK');
+  const customerReceivables = debts.filter(d => d.type === 'PIUTANG_CUSTOMER' || d.type === 'PIUTANG_LAINNYA');
+
+  return (
+    <div className="space-y-6">
+      {/* Top Banner */}
+      <div className="bg-slate-900 p-6 rounded-2xl border border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <h2 className="text-lg font-bold text-white flex items-center gap-2">
+            <HandCoins className="w-5 h-5 text-indigo-400" />
+            Buku Hutang, Piutang & Pinjaman Pemilik (Owner Loan)
+          </h2>
+          <p className="text-xs text-slate-400 mt-1">
+            Pencatatan pinjaman modal pemilik (seperti 10jt untuk angkut & mesin bordir), hutang supplier material, dan piutang.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            onClick={openQuickOwnerLoanModal}
+            className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs rounded-xl shadow-md border border-indigo-400/30 flex items-center gap-1.5"
+          >
+            <Coins className="w-4 h-4 text-amber-300" />
+            <span>+ Pinjaman Pemilik 10Jt (Mesin Bordir)</span>
+          </button>
+          <button
+            onClick={openDebtModal}
+            className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-bold text-xs rounded-xl flex items-center gap-1.5"
+          >
+            <Plus className="w-4 h-4 text-amber-400" />
+            <span>Catat Hutang / Piutang Lainnya</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Debt Cards Grid */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="bg-slate-900 p-4 rounded-2xl border border-indigo-500/30 bg-indigo-500/5">
+          <span className="text-[10px] font-mono text-indigo-300 uppercase block font-bold">Pinjaman Pemilik (Owner Loan)</span>
+          <div className="text-xl font-black text-indigo-400 mt-1">
+            {formatIDR(ownerLoans.filter(d => d.status === 'Belum Lunas').reduce((s, d) => s + d.remainingAmount, 0))}
+          </div>
+          <span className="text-[10px] text-slate-400 mt-1 block">{ownerLoans.length} Catatan Suntikan Modal</span>
+        </div>
+
+        <div className="bg-slate-900 p-4 rounded-2xl border border-slate-800">
+          <span className="text-[10px] font-mono text-rose-400 uppercase block font-bold">Hutang Supplier & Bank</span>
+          <div className="text-xl font-black text-rose-400 mt-1">
+            {formatIDR(supplierDebts.filter(d => d.status === 'Belum Lunas').reduce((s, d) => s + d.remainingAmount, 0))}
+          </div>
+          <span className="text-[10px] text-slate-400 mt-1 block">{supplierDebts.length} Catatan Hutang Usaha</span>
+        </div>
+
+        <div className="bg-slate-900 p-4 rounded-2xl border border-slate-800">
+          <span className="text-[10px] font-mono text-emerald-400 uppercase block font-bold">Piutang Customer & Lainnya</span>
+          <div className="text-xl font-black text-emerald-400 mt-1">
+            {formatIDR(customerReceivables.filter(d => d.status === 'Belum Lunas').reduce((s, d) => s + d.remainingAmount, 0))}
+          </div>
+          <span className="text-[10px] text-slate-400 mt-1 block">{customerReceivables.length} Catatan Tagihan Outgoing</span>
+        </div>
+      </div>
+
+      {/* Debt Table */}
+      <div className="bg-slate-900 rounded-2xl border border-slate-800 overflow-hidden shadow-sm">
+        <div className="p-4 border-b border-slate-800 flex items-center justify-between">
+          <h3 className="font-bold text-white text-sm flex items-center gap-2">
+            <HandCoins className="w-4 h-4 text-amber-400" />
+            Daftar Rincian Hutang, Piutang & Pinjaman Pemilik ({debts.length})
+          </h3>
+        </div>
+
+        {debts.length === 0 ? (
+          <div className="text-center py-10 text-slate-500 text-xs">
+            Belum ada catatan hutang/piutang. Klik "+ Pinjaman Pemilik 10Jt (Mesin Bordir)" untuk mencatat suntikan modal awal.
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs text-left">
+              <thead className="bg-slate-950 text-slate-400 font-mono uppercase text-[10px] border-b border-slate-800">
+                <tr>
+                  <th className="p-3">Judul & Pihak Terkait</th>
+                  <th className="p-3">Kategori Tipe</th>
+                  <th className="p-3">Awal (Pencairan)</th>
+                  <th className="p-3">Terbayar</th>
+                  <th className="p-3">Sisa Kewajiban</th>
+                  <th className="p-3">Status</th>
+                  <th className="p-3 text-right">Aksi</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-800 text-slate-300">
+                {debts.map(d => {
+                  const isOwner = d.type === 'HUTANG_PEMILIK';
+                  const isPiutang = d.type.startsWith('PIUTANG');
+                  return (
+                    <tr key={d.id} className="hover:bg-slate-800/50">
+                      <td className="p-3">
+                        <div className="font-bold text-white">{d.title}</div>
+                        <div className="text-[10px] text-slate-400">{d.counterparty} {d.notes ? `• ${d.notes}` : ''}</div>
+                      </td>
+                      <td className="p-3">
+                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                          isOwner ? 'bg-indigo-500/10 text-indigo-400 border border-indigo-500/20' :
+                          isPiutang ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20' :
+                          'bg-rose-500/10 text-rose-400 border border-rose-500/20'
+                        }`}>
+                          {d.type.replace('_', ' ')}
+                        </span>
+                      </td>
+                      <td className="p-3 font-mono">{formatIDR(d.initialAmount)}</td>
+                      <td className="p-3 font-mono text-emerald-400">{formatIDR(d.paidAmount)}</td>
+                      <td className="p-3 font-mono font-bold text-amber-400">{formatIDR(d.remainingAmount)}</td>
+                      <td className="p-3">
+                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                          d.status === 'Lunas' ? 'bg-emerald-500/20 text-emerald-400' : 'bg-amber-500/20 text-amber-400'
+                        }`}>
+                          {d.status}
+                        </span>
+                      </td>
+                      <td className="p-3 text-right space-x-2">
+                        {d.status !== 'Lunas' && (
+                          <button
+                            onClick={() => onOpenPayDebt(d)}
+                            className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-lg text-[11px] inline-flex items-center gap-1"
+                          >
+                            <DollarSign className="w-3 h-3" />
+                            <span>{isPiutang ? 'Terima Bayar' : 'Bayar'}</span>
+                          </button>
+                        )}
+                        <button
+                          onClick={() => onDeleteDebt(d.id)}
+                          className="px-2 py-1 bg-slate-800 hover:bg-rose-900/50 text-slate-400 hover:text-rose-400 rounded-lg text-[11px]"
+                        >
+                          Hapus
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
+
+// ==========================================
+// 3. ASET TETAP & MESIN VIEW
+// ==========================================
+interface AsetTetapViewProps {
+  fixedAssets: FixedAsset[];
+  formatIDR: (val: number) => void | string;
+  openAssetModal: () => void;
+  onDeleteAsset: (id: string) => void;
+}
+
+export const AsetTetapView: React.FC<AsetTetapViewProps> = ({
+  fixedAssets,
+  formatIDR,
+  openAssetModal,
+  onDeleteAsset
+}) => {
+  const totalVal = fixedAssets
+    .filter(f => f.status !== 'Dijual / Afkir')
+    .reduce((sum, f) => sum + f.purchasePrice, 0);
+
+  return (
+    <div className="space-y-6">
+      <div className="bg-slate-900 p-6 rounded-2xl border border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <h2 className="text-lg font-bold text-white flex items-center gap-2">
+            <Wrench className="w-5 h-5 text-purple-400" />
+            Master Mesin & Aset Tetap Workshop (Fixed Assets)
+          </h2>
+          <p className="text-xs text-slate-400 mt-1">
+            Pencatatan inventaris mesin jahit, mesin bordir, mesin obras, kendaraan, & bangunan konveksi.
+          </p>
+        </div>
+
+        <button
+          onClick={openAssetModal}
+          className="px-4 py-2.5 bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs rounded-xl shadow-md border border-purple-400/30 flex items-center gap-1.5"
+        >
+          <Plus className="w-4 h-4 text-amber-300" />
+          <span>+ Beli / Tambah Mesin Baru</span>
+        </button>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="bg-slate-900 p-4 rounded-2xl border border-slate-800">
+          <span className="text-[10px] font-mono text-slate-400 uppercase block">Total Nilai Perolehan Mesin</span>
+          <div className="text-xl font-black text-purple-400 mt-1">{formatIDR(totalVal)}</div>
+          <span className="text-[10px] text-slate-500 mt-1 block">Aset Mati / Fixed Asset</span>
+        </div>
+
+        <div className="bg-slate-900 p-4 rounded-2xl border border-slate-800">
+          <span className="text-[10px] font-mono text-slate-400 uppercase block">Jumlah Unit Aktif</span>
+          <div className="text-xl font-black text-emerald-400 mt-1">
+            {fixedAssets.filter(f => f.status === 'Aktif').length} Unit
+          </div>
+          <span className="text-[10px] text-slate-500 mt-1 block">Siap Produksi</span>
+        </div>
+
+        <div className="bg-slate-900 p-4 rounded-2xl border border-slate-800">
+          <span className="text-[10px] font-mono text-slate-400 uppercase block">Mesin Perbaikan / Perlu Service</span>
+          <div className="text-xl font-black text-amber-400 mt-1">
+            {fixedAssets.filter(f => f.status === 'Rusak / Perbaikan').length} Unit
+          </div>
+          <span className="text-[10px] text-slate-500 mt-1 block">Maintenance</span>
+        </div>
+      </div>
+
+      {/* Asset List Grid */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        {fixedAssets.map(asset => (
+          <div key={asset.id} className="bg-slate-900 p-4 rounded-2xl border border-slate-800 hover:border-slate-700 transition-all space-y-3">
+            <div className="flex items-start justify-between">
+              <div>
+                <span className="text-[10px] font-mono text-purple-400 uppercase font-bold block">{asset.category}</span>
+                <h3 className="font-bold text-white text-sm mt-0.5">{asset.name}</h3>
+              </div>
+              <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                asset.status === 'Aktif' ? 'bg-emerald-500/20 text-emerald-400' : 'bg-amber-500/20 text-amber-400'
+              }`}>
+                {asset.status}
+              </span>
+            </div>
+
+            <div className="pt-2 border-t border-slate-800 flex justify-between items-center text-xs">
+              <span className="text-slate-400">Harga Perolehan:</span>
+              <span className="font-mono font-bold text-purple-300">{formatIDR(asset.purchasePrice)}</span>
+            </div>
+
+            <div className="text-[11px] text-slate-400 space-y-1 font-mono">
+              <div>Tanggal Beli: {asset.purchaseDate}</div>
+              <div>Masa Manfaat: {asset.usefulLifeYears} Tahun</div>
+              {asset.fundingAccount && <div>Sumber Dana: {asset.fundingAccount}</div>}
+              {asset.notes && <div className="italic text-slate-500 mt-1">{asset.notes}</div>}
+            </div>
+
+            <div className="pt-2 border-t border-slate-800 flex justify-end">
+              <button
+                onClick={() => onDeleteAsset(asset.id)}
+                className="text-[11px] text-rose-400 hover:underline"
+              >
+                Hapus Mesin
+              </button>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+};
+
+// ==========================================
+// 4. MODALS (DEBT MODAL, DEBT PAY MODAL, ASSET MODAL)
+// ==========================================
+
+interface DebtModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  onSubmit: (e: React.FormEvent) => void;
+  debtTitle: string; setDebtTitle: (v: string) => void;
+  debtType: 'HUTANG_PEMILIK' | 'HUTANG_SUPPLIER' | 'HUTANG_BANK' | 'PIUTANG_CUSTOMER'; setDebtType: (v: any) => void;
+  debtCounterparty: string; setDebtCounterparty: (v: string) => void;
+  debtAmount: number; setDebtAmount: (v: number) => void;
+  debtDepositAccount: string; setDebtDepositAccount: (v: string) => void;
+  debtRecordInjection: boolean; setDebtRecordInjection: (v: boolean) => void;
+  debtNotes: string; setDebtNotes: (v: string) => void;
+  bankAccounts: BankAccount[];
+}
+
+export const DebtModal: React.FC<DebtModalProps> = ({
+  isOpen,
+  onClose,
+  onSubmit,
+  debtTitle, setDebtTitle,
+  debtType, setDebtType,
+  debtCounterparty, setDebtCounterparty,
+  debtAmount, setDebtAmount,
+  debtDepositAccount, setDebtDepositAccount,
+  debtRecordInjection, setDebtRecordInjection,
+  debtNotes, setDebtNotes,
+  bankAccounts
+}) => {
+  if (!isOpen) return null;
+
+  return (
+    <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+      <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-lg shadow-2xl p-6 space-y-4">
+        <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+          <h3 className="font-bold text-white text-base flex items-center gap-2">
+            <HandCoins className="w-5 h-5 text-indigo-400" />
+            Catat Suntikan Pinjaman Pemilik / Hutang Usaha
+          </h3>
+          <button onClick={onClose} className="text-slate-400 hover:text-white">
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <form onSubmit={onSubmit} className="space-y-4">
+          <div>
+            <label className="block text-xs font-medium text-slate-300 mb-1">Judul Pinjaman / Hutang *</label>
+            <input
+              type="text"
+              required
+              value={debtTitle}
+              onChange={(e) => setDebtTitle(e.target.value)}
+              placeholder="e.g. Pinjaman Pemilik - Angkut & Beli Mesin Bordir"
+              className="w-full bg-slate-950 border border-slate-700 text-white rounded-lg px-3 py-2 text-sm font-semibold focus:outline-none focus:border-indigo-500"
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-medium text-slate-300 mb-1">Kategori Tipe *</label>
+              <select
+                value={debtType}
+                onChange={(e) => setDebtType(e.target.value as any)}
+                className="w-full bg-slate-950 border border-slate-700 text-white rounded-lg px-3 py-2 text-xs font-semibold focus:outline-none focus:border-indigo-500"
+              >
+                <option value="HUTANG_PEMILIK">Pinjaman Pemilik (Owner Loan)</option>
+                <option value="HUTANG_SUPPLIER">Hutang Supplier Material</option>
+                <option value="HUTANG_BANK">Hutang Bank / Modal Usaha</option>
+                <option value="PIUTANG_CUSTOMER">Piutang Customer / Tagihan</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-300 mb-1">Pihak Terkait (Kreditur) *</label>
+              <input
+                type="text"
+                required
+                value={debtCounterparty}
+                onChange={(e) => setDebtCounterparty(e.target.value)}
+                placeholder="e.g. Pemilik (Fakhri) / Toko Kain"
+                className="w-full bg-slate-950 border border-slate-700 text-white rounded-lg px-3 py-2 text-xs focus:outline-none focus:border-indigo-500"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-slate-300 mb-1">Nominal Pinjaman / Awal (Rp) *</label>
+            <input
+              type="number"
+              required
+              min={1000}
+              value={debtAmount}
+              onChange={(e) => setDebtAmount(Number(e.target.value))}
+              className="w-full bg-slate-950 border border-slate-700 text-amber-400 font-mono font-bold rounded-lg px-3 py-2 text-base focus:outline-none focus:border-indigo-500"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-slate-300 mb-1">Rekening Cair / Penerima Dana *</label>
+            <select
+              value={debtDepositAccount}
+              onChange={(e) => setDebtDepositAccount(e.target.value)}
+              className="w-full bg-slate-950 border border-slate-700 text-white rounded-lg px-3 py-2 text-xs focus:outline-none focus:border-indigo-500 font-semibold"
+            >
+              {bankAccounts.map(b => (
+                <option key={b.id} value={b.name}>{b.name} ({b.bankName})</option>
+              ))}
+            </select>
+          </div>
+
+          <div className="flex items-center gap-2 p-3 bg-indigo-500/10 border border-indigo-500/30 rounded-xl">
+            <input
+              type="checkbox"
+              id="debtRecordInjection"
+              checked={debtRecordInjection}
+              onChange={(e) => setDebtRecordInjection(e.target.checked)}
+              className="rounded bg-slate-950 border-slate-700 text-indigo-500 focus:ring-indigo-500 w-4 h-4"
+            />
+            <label htmlFor="debtRecordInjection" className="text-xs text-indigo-300 font-medium cursor-pointer">
+              Cairkan uang secara otomatis ke saldo rekening terpilih (Catat Pemasukan Realtime)
+            </label>
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-slate-300 mb-1">Catatan / Keterangan</label>
+            <textarea
+              rows={2}
+              value={debtNotes}
+              onChange={(e) => setDebtNotes(e.target.value)}
+              className="w-full bg-slate-950 border border-slate-700 text-white rounded-lg px-3 py-2 text-xs focus:outline-none focus:border-indigo-500"
+            />
+          </div>
+
+          <div className="flex justify-end gap-3 pt-2">
+            <button type="button" onClick={onClose} className="px-4 py-2 text-slate-400 text-xs">Batal</button>
+            <button type="submit" className="px-5 py-2 bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs rounded-xl shadow-md">
+              Simpan Pinjaman Modal
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+};
+
+interface DebtPayModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  onSubmit: (e: React.FormEvent) => void;
+  debtItem: DebtItem | null;
+  payAmount: number; setPayAmount: (v: number) => void;
+  payAccount: string; setPayAccount: (v: string) => void;
+  payDate: string; setPayDate: (v: string) => void;
+  payNotes: string; setPayNotes: (v: string) => void;
+  bankAccounts: BankAccount[];
+  formatIDR: (val: number) => void | string;
+}
+
+export const DebtPayModal: React.FC<DebtPayModalProps> = ({
+  isOpen,
+  onClose,
+  onSubmit,
+  debtItem,
+  payAmount, setPayAmount,
+  payAccount, setPayAccount,
+  payDate, setPayDate,
+  payNotes, setPayNotes,
+  bankAccounts,
+  formatIDR
+}) => {
+  if (!isOpen || !debtItem) return null;
+
+  return (
+    <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+      <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-md shadow-2xl p-6 space-y-4">
+        <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+          <h3 className="font-bold text-white text-base flex items-center gap-2">
+            <DollarSign className="w-5 h-5 text-emerald-400" />
+            Pelunasan / Bayar: {debtItem.title}
+          </h3>
+          <button onClick={onClose} className="text-slate-400 hover:text-white">
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <form onSubmit={onSubmit} className="space-y-4">
+          <div className="bg-slate-950 p-3 rounded-xl border border-slate-800 text-xs font-mono space-y-1">
+            <div className="text-slate-400">Sisa Kewajiban Belum Lunas:</div>
+            <div className="text-amber-400 font-bold text-base">{formatIDR(debtItem.remainingAmount)}</div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-slate-300 mb-1">Nominal Pembayaran (Rp) *</label>
+            <input
+              type="number"
+              required
+              min={1000}
+              max={debtItem.remainingAmount}
+              value={payAmount}
+              onChange={(e) => setPayAmount(Number(e.target.value))}
+              className="w-full bg-slate-950 border border-slate-700 text-emerald-400 font-mono font-bold rounded-lg px-3 py-2 text-base focus:outline-none focus:border-emerald-500"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-slate-300 mb-1">Rekening Sumber Pembayaran *</label>
+            <select
+              value={payAccount}
+              onChange={(e) => setPayAccount(e.target.value)}
+              className="w-full bg-slate-950 border border-slate-700 text-white rounded-lg px-3 py-2 text-xs focus:outline-none focus:border-emerald-500 font-semibold"
+            >
+              {bankAccounts.map(b => (
+                <option key={b.id} value={b.name}>{b.name} ({b.bankName})</option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-slate-300 mb-1">Tanggal *</label>
+            <input
+              type="date"
+              required
+              value={payDate}
+              onChange={(e) => setPayDate(e.target.value)}
+              className="w-full bg-slate-950 border border-slate-700 text-white rounded-lg px-3 py-2 text-xs focus:outline-none focus:border-emerald-500"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-slate-300 mb-1">Catatan Pembayaran</label>
+            <textarea
+              rows={2}
+              value={payNotes}
+              onChange={(e) => setPayNotes(e.target.value)}
+              className="w-full bg-slate-950 border border-slate-700 text-white rounded-lg px-3 py-2 text-xs focus:outline-none focus:border-emerald-500"
+            />
+          </div>
+
+          <div className="flex justify-end gap-3 pt-2">
+            <button type="button" onClick={onClose} className="px-4 py-2 text-slate-400 text-xs">Batal</button>
+            <button type="submit" className="px-5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs rounded-xl shadow-md">
+              Proses Pelunasan
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+};
+
+interface AssetModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  onSubmit: (e: React.FormEvent) => void;
+  assetName: string; setAssetName: (v: string) => void;
+  assetCategory: any; setAssetCategory: (v: any) => void;
+  assetPurchaseDate: string; setAssetPurchaseDate: (v: string) => void;
+  assetPurchasePrice: number; setAssetPurchasePrice: (v: number) => void;
+  assetUsefulLife: number; setAssetUsefulLife: (v: number) => void;
+  assetStatus: any; setAssetStatus: (v: any) => void;
+  assetFundingAccount: string; setAssetFundingAccount: (v: string) => void;
+  assetRecordExpense: boolean; setAssetRecordExpense: (v: boolean) => void;
+  assetNotes: string; setAssetNotes: (v: string) => void;
+  bankAccounts: BankAccount[];
+}
+
+export const AssetModal: React.FC<AssetModalProps> = ({
+  isOpen,
+  onClose,
+  onSubmit,
+  assetName, setAssetName,
+  assetCategory, setAssetCategory,
+  assetPurchaseDate, setAssetPurchaseDate,
+  assetPurchasePrice, setAssetPurchasePrice,
+  assetUsefulLife, setAssetUsefulLife,
+  assetStatus, setAssetStatus,
+  assetFundingAccount, setAssetFundingAccount,
+  assetRecordExpense, setAssetRecordExpense,
+  assetNotes, setAssetNotes,
+  bankAccounts
+}) => {
+  if (!isOpen) return null;
+
+  return (
+    <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+      <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-lg shadow-2xl p-6 space-y-4">
+        <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+          <h3 className="font-bold text-white text-base flex items-center gap-2">
+            <Wrench className="w-5 h-5 text-purple-400" />
+            Catat Pembelian / Penambahan Mesin Baru
+          </h3>
+          <button onClick={onClose} className="text-slate-400 hover:text-white">
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <form onSubmit={onSubmit} className="space-y-4">
+          <div>
+            <label className="block text-xs font-medium text-slate-300 mb-1">Nama Mesin / Aset Tetap *</label>
+            <input
+              type="text"
+              required
+              value={assetName}
+              onChange={(e) => setAssetName(e.target.value)}
+              placeholder="e.g. Mesin Jahit Juki / Mesin Bordir Computer"
+              className="w-full bg-slate-950 border border-slate-700 text-white rounded-lg px-3 py-2 text-sm font-semibold focus:outline-none focus:border-purple-500"
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-medium text-slate-300 mb-1">Kategori Mesin *</label>
+              <select
+                value={assetCategory}
+                onChange={(e) => setAssetCategory(e.target.value as any)}
+                className="w-full bg-slate-950 border border-slate-700 text-white rounded-lg px-3 py-2 text-xs focus:outline-none focus:border-purple-500"
+              >
+                <option value="Mesin Production">Mesin Production</option>
+                <option value="Peralatan Workshop">Peralatan Workshop</option>
+                <option value="Kendaraan Operasional">Kendaraan Operasional</option>
+                <option value="Gedung & Bangunan">Gedung & Bangunan</option>
+                <option value="Elektronik & Kantor">Elektronik & Kantor</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-300 mb-1">Status Mesin *</label>
+              <select
+                value={assetStatus}
+                onChange={(e) => setAssetStatus(e.target.value as any)}
+                className="w-full bg-slate-950 border border-slate-700 text-white rounded-lg px-3 py-2 text-xs focus:outline-none focus:border-purple-500 font-semibold"
+              >
+                <option value="Aktif">Aktif (Siap Kerja)</option>
+                <option value="Rusak / Perbaikan">Rusak / Perbaikan</option>
+                <option value="Dijual / Afkir">Dijual / Afkir</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-medium text-slate-300 mb-1">Harga Perolehan (Rp) *</label>
+              <input
+                type="number"
+                required
+                min={1000}
+                value={assetPurchasePrice}
+                onChange={(e) => setAssetPurchasePrice(Number(e.target.value))}
+                className="w-full bg-slate-950 border border-slate-700 text-purple-300 font-mono font-bold rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-purple-500"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-300 mb-1">Masa Manfaat (Tahun) *</label>
+              <input
+                type="number"
+                required
+                min={1}
+                max={20}
+                value={assetUsefulLife}
+                onChange={(e) => setAssetUsefulLife(Number(e.target.value))}
+                className="w-full bg-slate-950 border border-slate-700 text-white font-mono rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-purple-500"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-slate-300 mb-1">Rekening Sumber Dana Pembelian *</label>
+            <select
+              value={assetFundingAccount}
+              onChange={(e) => setAssetFundingAccount(e.target.value)}
+              className="w-full bg-slate-950 border border-slate-700 text-white rounded-lg px-3 py-2 text-xs focus:outline-none focus:border-purple-500 font-semibold"
+            >
+              {bankAccounts.map(b => (
+                <option key={b.id} value={b.name}>{b.name} ({b.bankName})</option>
+              ))}
+            </select>
+          </div>
+
+          <div className="flex items-center gap-2 p-3 bg-purple-500/10 border border-purple-500/30 rounded-xl">
+            <input
+              type="checkbox"
+              id="assetRecordExpense"
+              checked={assetRecordExpense}
+              onChange={(e) => setAssetRecordExpense(e.target.checked)}
+              className="rounded bg-slate-950 border-slate-700 text-purple-500 focus:ring-purple-500 w-4 h-4"
+            />
+            <label htmlFor="assetRecordExpense" className="text-xs text-purple-300 font-medium cursor-pointer">
+              Potong saldo rekening terpilih secara otomatis (Catat Transaksi Pengeluaran)
+            </label>
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-slate-300 mb-1">Catatan Mesin</label>
+            <textarea
+              rows={2}
+              value={assetNotes}
+              onChange={(e) => setAssetNotes(e.target.value)}
+              className="w-full bg-slate-950 border border-slate-700 text-white rounded-lg px-3 py-2 text-xs focus:outline-none focus:border-purple-500"
+            />
+          </div>
+
+          <div className="flex justify-end gap-3 pt-2">
+            <button type="button" onClick={onClose} className="px-4 py-2 text-slate-400 text-xs">Batal</button>
+            <button type="submit" className="px-5 py-2 bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs rounded-xl shadow-md">
+              Simpan Mesin
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+};
+

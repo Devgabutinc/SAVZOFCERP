@@ -38,6 +38,8 @@ export const HPPCalculator: React.FC = () => {
     spks, 
     inventory,
     financeTransactions, 
+    bankAccounts,
+    getAccountBalance,
     getProjectProfitReport, 
     getAllProjectsProfitReports, 
     addFinanceTransaction,
@@ -60,14 +62,12 @@ export const HPPCalculator: React.FC = () => {
   const [isExpenseModalOpen, setIsExpenseModalOpen] = useState(false);
   const [expenseCategory, setExpenseCategory] = useState<FinanceTransaction['category']>('Pembelian Material');
   const [expenseAmount, setExpenseAmount] = useState<number>(500000);
-  const [expenseAccount, setExpenseAccount] = useState<FinanceTransaction['account']>('Bank BCA');
+  const [expenseAccount, setExpenseAccount] = useState<string>(bankAccounts[0]?.name || 'Bank BCA Utama');
   const [expenseNotes, setExpenseNotes] = useState('');
 
   const reports = getAllProjectsProfitReports();
 
   // Cash Flow Calculations
-  const bankAccounts = (useERP() as any).bankAccounts || [];
-  
   const cashInTransactions = financeTransactions.filter(
     t => t.type === 'INCOME_DP' || t.type === 'INCOME_PELUNASAN' || t.category?.includes('Pemasukan') || t.category?.includes('DP') || t.category?.includes('Pelunasan') || t.category?.includes('Modal')
   );
@@ -101,22 +101,7 @@ export const HPPCalculator: React.FC = () => {
   const netMarginPct = totalOmzet > 0 ? Math.round((totalNetProfit / totalOmzet) * 100) : 0;
 
   // Account Balances for Balance Sheet
-  const calculateAccountBalance = (acc: string) => {
-    return financeTransactions.reduce((sum, t) => {
-      if (t.account !== acc) return sum;
-      if (t.type === 'INCOME_DP' || t.type === 'INCOME_PELUNASAN') {
-        return sum + t.amount;
-      } else {
-        return sum - t.amount;
-      }
-    }, 0);
-  };
-
-  const totalKasBca = calculateAccountBalance('Bank BCA');
-  const totalKasBri = calculateAccountBalance('Bank BRI');
-  const totalKasTunai = calculateAccountBalance('Kas');
-  const totalEWallet = calculateAccountBalance('E-Wallet');
-  const totalLiquidCash = totalKasBca + totalKasBri + totalKasTunai + totalEWallet;
+  const totalLiquidCash = bankAccounts.reduce((sum, b) => sum + getAccountBalance(b.name), 0);
 
   // Inventory Stock Asset Value
   const totalInventoryAssetValue = inventory.reduce((sum, item) => sum + (item.currentStock * item.avgUnitPrice), 0);
@@ -704,23 +689,22 @@ export const HPPCalculator: React.FC = () => {
                     <span>Kas & Rekening Likuid</span>
                     <span className="text-emerald-400">{formatIDR(totalLiquidCash)}</span>
                   </div>
-                  <div className="space-y-1 pl-2 text-slate-400">
-                    <div className="flex justify-between">
-                      <span>• Bank BCA Utama</span>
-                      <span className="text-white font-medium">{formatIDR(totalKasBca)}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span>• Bank BRI Cadangan</span>
-                      <span className="text-white font-medium">{formatIDR(totalKasBri)}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span>• Kas Tunai Workshop</span>
-                      <span className="text-white font-medium">{formatIDR(totalKasTunai)}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span>• E-Wallet Operasional</span>
-                      <span className="text-white font-medium">{formatIDR(totalEWallet)}</span>
-                    </div>
+                  <div className="space-y-1.5 pl-2 text-slate-400">
+                    {bankAccounts.length === 0 ? (
+                      <p className="text-xs text-slate-500 italic">Belum ada rekening bank terdaftar.</p>
+                    ) : (
+                      bankAccounts.map((b) => {
+                        const bal = getAccountBalance(b.name);
+                        return (
+                          <div key={b.id} className="flex justify-between items-center text-xs">
+                            <span>• {b.name} <span className="text-[10px] text-slate-500">({b.type})</span></span>
+                            <span className={`font-semibold ${bal >= 0 ? 'text-white' : 'text-rose-400'}`}>
+                              {formatIDR(bal)}
+                            </span>
+                          </div>
+                        );
+                      })
+                    )}
                   </div>
                 </div>
 
@@ -1112,13 +1096,14 @@ export const HPPCalculator: React.FC = () => {
                 <label className="block text-xs text-slate-400 mb-1">Sumber Rekening Pembayaran</label>
                 <select
                   value={expenseAccount}
-                  onChange={(e) => setExpenseAccount(e.target.value as any)}
+                  onChange={(e) => setExpenseAccount(e.target.value)}
                   className="w-full bg-slate-950 border border-slate-700 text-white rounded-lg px-3 py-2 text-sm focus:outline-none"
                 >
-                  <option value="Bank BCA">Bank BCA</option>
-                  <option value="Bank BRI">Bank BRI</option>
-                  <option value="Kas">Kas Tunai Workshop</option>
-                  <option value="E-Wallet">E-Wallet Operasional</option>
+                  {bankAccounts.map(b => (
+                    <option key={b.id} value={b.name}>
+                      {b.name} (Saldo: {formatIDR(getAccountBalance(b.name))})
+                    </option>
+                  ))}
                 </select>
               </div>
 

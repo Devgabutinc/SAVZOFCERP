@@ -241,6 +241,35 @@ export interface BankAccount {
   createdAt?: string;
 }
 
+export interface FixedAsset {
+  id: string;
+  name: string;             // e.g. "Mesin Bordir Computer 12 Head", "Mesin Jahit High Speed Juki", "Mesin Obras 4 Benang"
+  category: 'Mesin Production' | 'Peralatan Workshop' | 'Kendaraan Operasional' | 'Gedung & Bangunan' | 'Elektronik & Kantor';
+  purchaseDate: string;     // YYYY-MM-DD
+  purchasePrice: number;    // Nilai Perolehan (e.g. Rp 15.000.000)
+  usefulLifeYears: number;  // Masa Manfaat (e.g. 5 tahun)
+  salvageValue?: number;    // Nilai Residu
+  fundingAccount?: string;  // Sumber dana (e.g. Bank BCA Utama, Pinjaman Pemilik)
+  notes?: string;
+  status: 'Aktif' | 'Rusak / Perbaikan' | 'Dijual / Afkir';
+  createdAt?: string;
+}
+
+export interface DebtItem {
+  id: string;
+  title: string;            // e.g. "Pinjaman Pemilik - Angkut & Beli Mesin Bordir", "Hutang Toko Bahan Textile"
+  type: 'HUTANG_PEMILIK' | 'HUTANG_SUPPLIER' | 'HUTANG_BANK' | 'PIUTANG_CUSTOMER' | 'PIUTANG_LAINNYA';
+  counterparty: string;     // e.g. "Pemilik (Fakhri)", "Toko Bahan Central", "PT Astra"
+  initialAmount: number;    // Nominal awal
+  paidAmount: number;       // Nominal yang sudah dibayar
+  remainingAmount: number;  // Sisa hutang/piutang
+  accountName?: string;     // Rekening terkait saat pencairan / pembayaran
+  dueDate?: string;
+  status: 'Belum Lunas' | 'Lunas';
+  notes?: string;
+  createdAt: string;
+}
+
 export interface TransactionCategory {
   id: string;
   name: string;

@@ -1,6 +1,14 @@
 import React, { useState } from 'react';
 import { useERP } from '../context/ERPContext';
-import { FinanceTransaction, BankAccount, TransactionCategory } from '../types';
+import { FinanceTransaction, BankAccount, TransactionCategory, FixedAsset, DebtItem } from '../types';
+import { 
+  NeracaView, 
+  HutangPiutangView, 
+  AsetTetapView, 
+  DebtModal, 
+  DebtPayModal, 
+  AssetModal 
+} from './AccountingExtraViews';
 import { 
   Wallet, 
   Plus, 
@@ -23,7 +31,17 @@ import {
   Tags,
   FolderPlus,
   Printer,
-  Lock
+  Lock,
+  Scale,
+  Wrench,
+  ShieldAlert,
+  TrendingUp,
+  PiggyBank,
+  FileText,
+  Layers,
+  Coins,
+  Truck,
+  HandCoins
 } from 'lucide-react';
 
 export const FinanceModule: React.FC = () => {
@@ -32,8 +50,12 @@ export const FinanceModule: React.FC = () => {
     userRole,
     financeTransactions, 
     bankAccounts,
+    fixedAssets = [],
+    debts = [],
     transactionCategories = [],
     projects, 
+    spks = [],
+    inventory = [],
     addFinanceTransaction, 
     updateFinanceTransaction,
     deleteFinanceTransaction,
@@ -45,11 +67,18 @@ export const FinanceModule: React.FC = () => {
     addTransactionCategory,
     updateTransactionCategory,
     deleteTransactionCategory,
-    recordTransfer
+    recordTransfer,
+    addFixedAsset,
+    updateFixedAsset,
+    deleteFixedAsset,
+    addDebt,
+    recordDebtPayment,
+    deleteDebt,
+    getAccountBalance
   } = useERP();
 
   // Navigation Tab State
-  const [activeTab, setActiveTab] = useState<'jurnal' | 'kategori' | 'arus-kas'>('jurnal');
+  const [activeTab, setActiveTab] = useState<'jurnal' | 'neraca' | 'hutang-piutang' | 'aset-tetap' | 'kategori' | 'arus-kas'>('jurnal');
 
   // Modals
   const [isTxModalOpen, setIsTxModalOpen] = useState(false);
@@ -59,6 +88,39 @@ export const FinanceModule: React.FC = () => {
   const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
   const [isPrintModalOpen, setIsPrintModalOpen] = useState(false);
   const [previewAttachmentUrl, setPreviewAttachmentUrl] = useState<string | null>(null);
+
+  // New Accounting Modals State (Aset Tetap & Hutang Piutang)
+  const [isDebtModalOpen, setIsDebtModalOpen] = useState(false);
+  const [isDebtPayModalOpen, setIsDebtPayModalOpen] = useState(false);
+  const [isAssetModalOpen, setIsAssetModalOpen] = useState(false);
+
+  // Debt Form State (Pinjaman Pemilik / Hutang Usaha)
+  const [debtTitle, setDebtTitle] = useState('Pinjaman Pemilik - Angkut & Beli Mesin Bordir');
+  const [debtType, setDebtType] = useState<'HUTANG_PEMILIK' | 'HUTANG_SUPPLIER' | 'HUTANG_BANK' | 'PIUTANG_CUSTOMER'>('HUTANG_PEMILIK');
+  const [debtCounterparty, setDebtCounterparty] = useState('Pemilik (Fakhri)');
+  const [debtAmount, setDebtAmount] = useState<number>(10000000);
+  const [debtDepositAccount, setDebtDepositAccount] = useState<string>(bankAccounts[0]?.name || 'Bank BCA Utama');
+  const [debtRecordInjection, setDebtRecordInjection] = useState<boolean>(true);
+  const [debtDueDate, setDebtDueDate] = useState<string>('');
+  const [debtNotes, setDebtNotes] = useState<string>('Pinjaman modal pemilik 10jt untuk ongkos angkut & pembelian mesin bordir computer');
+
+  // Debt Payment Form State
+  const [selectedDebtForPay, setSelectedDebtForPay] = useState<DebtItem | null>(null);
+  const [payDebtAmount, setPayDebtAmount] = useState<number>(0);
+  const [payDebtAccount, setPayDebtAccount] = useState<string>(bankAccounts[0]?.name || 'Bank BCA Utama');
+  const [payDebtDate, setPayDebtDate] = useState<string>(new Date().toISOString().split('T')[0]);
+  const [payDebtNotes, setPayDebtNotes] = useState<string>('');
+
+  // Fixed Asset Form State (Mesin & Peralatan)
+  const [assetName, setAssetName] = useState('Mesin Bordir Computer 12 Head');
+  const [assetCategory, setAssetCategory] = useState<'Mesin Production' | 'Peralatan Workshop' | 'Kendaraan Operasional' | 'Gedung & Bangunan' | 'Elektronik & Kantor'>('Mesin Production');
+  const [assetPurchaseDate, setAssetPurchaseDate] = useState<string>(new Date().toISOString().split('T')[0]);
+  const [assetPurchasePrice, setAssetPurchasePrice] = useState<number>(10000000);
+  const [assetUsefulLife, setAssetUsefulLife] = useState<number>(5);
+  const [assetStatus, setAssetStatus] = useState<'Aktif' | 'Rusak / Perbaikan' | 'Dijual / Afkir'>('Aktif');
+  const [assetFundingAccount, setAssetFundingAccount] = useState<string>(bankAccounts[0]?.name || 'Bank BCA Utama');
+  const [assetRecordExpense, setAssetRecordExpense] = useState<boolean>(true);
+  const [assetNotes, setAssetNotes] = useState<string>('Mesin bordir baru untuk workshop konveksi');
 
   // Filter state
   const [filterType, setFilterType] = useState<'all' | 'income' | 'expense' | 'transfer'>('all');
@@ -476,6 +538,89 @@ export const FinanceModule: React.FC = () => {
     }
   };
 
+  // Debt / Loan Submission
+  const handleCreateDebtSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (debtAmount <= 0) {
+      alert('Nominal pinjaman/hutang harus lebih besar dari 0!');
+      return;
+    }
+
+    await addDebt(
+      {
+        title: debtTitle,
+        type: debtType,
+        counterparty: debtCounterparty,
+        initialAmount: debtAmount,
+        dueDate: debtDueDate || undefined,
+        notes: debtNotes,
+      },
+      debtRecordInjection,
+      debtDepositAccount
+    );
+
+    setIsDebtModalOpen(false);
+  };
+
+  // Debt Payment Submission
+  const handleDebtPaySubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedDebtForPay) return;
+    if (payDebtAmount <= 0) {
+      alert('Masukkan nominal pembayaran yang valid!');
+      return;
+    }
+
+    await recordDebtPayment(
+      selectedDebtForPay.id,
+      payDebtAmount,
+      payDebtAccount,
+      payDebtDate,
+      payDebtNotes
+    );
+
+    setIsDebtPayModalOpen(false);
+    setSelectedDebtForPay(null);
+  };
+
+  // Fixed Asset Submission
+  const handleCreateAssetSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (assetPurchasePrice <= 0) {
+      alert('Harga perolehan mesin/aset harus lebih besar dari 0!');
+      return;
+    }
+
+    await addFixedAsset(
+      {
+        name: assetName,
+        category: assetCategory,
+        purchaseDate: assetPurchaseDate,
+        purchasePrice: assetPurchasePrice,
+        usefulLifeYears: assetUsefulLife,
+        status: assetStatus,
+        fundingAccount: assetFundingAccount,
+        notes: assetNotes,
+      },
+      assetRecordExpense,
+      assetFundingAccount
+    );
+
+    setIsAssetModalOpen(false);
+  };
+
+  // Quick Preset Shortcut for 10Jt Owner Loan for Embroidery Machine
+  const openQuickOwnerLoanModal = () => {
+    setDebtTitle('Pinjaman Pemilik - Angkut & Beli Mesin Bordir');
+    setDebtType('HUTANG_PEMILIK');
+    setDebtCounterparty('Pemilik (Fakhri)');
+    setDebtAmount(10000000);
+    setDebtDepositAccount(bankAccounts[0]?.name || 'Bank BCA Utama');
+    setDebtRecordInjection(true);
+    setDebtNotes('Pinjaman modal konveksi 10jt untuk ongkos angkut & pembelian mesin bordir computer');
+    setIsDebtModalOpen(true);
+  };
+
   const formatIDR = (val: number) => {
     return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(val);
   };
@@ -515,11 +660,20 @@ export const FinanceModule: React.FC = () => {
 
         <div className="flex flex-wrap items-center gap-2">
           <button
-            onClick={() => setActiveTab('kategori')}
-            className="inline-flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-bold px-3 py-2 rounded-xl transition-colors text-xs shadow-sm"
+            onClick={openQuickOwnerLoanModal}
+            className="inline-flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-500 text-white font-bold px-3 py-2 rounded-xl transition-colors text-xs shadow-md border border-indigo-400/30"
+            title="Tambah Pinjaman Pemilik untuk Angkut & Beli Mesin Bordir 10Jt"
           >
-            <Tags className="w-3.5 h-3.5 text-amber-400" />
-            <span>Master Kategori</span>
+            <HandCoins className="w-3.5 h-3.5 text-amber-300" />
+            <span>+ Pinjaman Pemilik (10Jt Mesin)</span>
+          </button>
+
+          <button
+            onClick={() => setIsAssetModalOpen(true)}
+            className="inline-flex items-center gap-1.5 bg-purple-600 hover:bg-purple-500 text-white font-bold px-3 py-2 rounded-xl transition-colors text-xs shadow-md border border-purple-400/30"
+          >
+            <Wrench className="w-3.5 h-3.5 text-amber-300" />
+            <span>+ Beli / Tambah Mesin</span>
           </button>
 
           <button
@@ -527,7 +681,7 @@ export const FinanceModule: React.FC = () => {
             className="inline-flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-bold px-3 py-2 rounded-xl transition-colors text-xs shadow-sm"
           >
             <Settings className="w-3.5 h-3.5 text-amber-400" />
-            <span>Kelola Bank & Dompet</span>
+            <span>Kelola Bank</span>
           </button>
 
           <button
@@ -535,15 +689,15 @@ export const FinanceModule: React.FC = () => {
             className="inline-flex items-center gap-1.5 bg-blue-600 hover:bg-blue-500 text-white font-bold px-3 py-2 rounded-xl transition-colors text-xs shadow-md"
           >
             <ArrowRightLeft className="w-3.5 h-3.5" />
-            <span>Transfer / Pindah Dompet</span>
+            <span>Transfer</span>
           </button>
 
           <button
             onClick={() => setIsPaymentModalOpen(true)}
-            className="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-3.5 py-2 rounded-xl transition-colors text-xs shadow-md"
+            className="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-3 py-2 rounded-xl transition-colors text-xs shadow-md"
           >
             <DollarSign className="w-3.5 h-3.5" />
-            <span>Catat Pemasukan / Terima Pembayaran</span>
+            <span>+ Pemasukan</span>
           </button>
 
           <button
@@ -551,47 +705,83 @@ export const FinanceModule: React.FC = () => {
             className="inline-flex items-center gap-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold px-3 py-2 rounded-xl transition-colors text-xs shadow-md"
           >
             <Plus className="w-3.5 h-3.5" />
-            <span>Catat Pengeluaran</span>
+            <span>+ Pengeluaran</span>
           </button>
         </div>
       </div>
 
       {/* Navigation Sub-Tabs */}
-      <div className="flex items-center gap-2 bg-slate-900 p-1.5 rounded-2xl border border-slate-800">
+      <div className="flex flex-wrap items-center gap-2 bg-slate-900 p-2 rounded-2xl border border-slate-800">
         <button
           onClick={() => setActiveTab('jurnal')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all ${
+          className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all ${
             activeTab === 'jurnal'
               ? 'bg-amber-500 text-slate-950 shadow-md'
               : 'text-slate-400 hover:text-white hover:bg-slate-800/50'
           }`}
         >
           <CreditCard className="w-4 h-4" />
-          <span>1. Jurnal & Rekening Bank</span>
+          <span>1. Jurnal Transaksi</span>
+        </button>
+
+        <button
+          onClick={() => setActiveTab('neraca')}
+          className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all ${
+            activeTab === 'neraca'
+              ? 'bg-amber-500 text-slate-950 shadow-md'
+              : 'text-slate-400 hover:text-white hover:bg-slate-800/50'
+          }`}
+        >
+          <Scale className="w-4 h-4 text-amber-400" />
+          <span>2. Neraca & Posisi Aset</span>
+        </button>
+
+        <button
+          onClick={() => setActiveTab('hutang-piutang')}
+          className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all ${
+            activeTab === 'hutang-piutang'
+              ? 'bg-amber-500 text-slate-950 shadow-md'
+              : 'text-slate-400 hover:text-white hover:bg-slate-800/50'
+          }`}
+        >
+          <HandCoins className="w-4 h-4 text-indigo-400" />
+          <span>3. Hutang & Piutang ({debts.length})</span>
+        </button>
+
+        <button
+          onClick={() => setActiveTab('aset-tetap')}
+          className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all ${
+            activeTab === 'aset-tetap'
+              ? 'bg-amber-500 text-slate-950 shadow-md'
+              : 'text-slate-400 hover:text-white hover:bg-slate-800/50'
+          }`}
+        >
+          <Wrench className="w-4 h-4 text-purple-400" />
+          <span>4. Aset Tetap & Mesin ({fixedAssets.length})</span>
         </button>
 
         <button
           onClick={() => setActiveTab('kategori')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all ${
+          className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all ${
             activeTab === 'kategori'
               ? 'bg-amber-500 text-slate-950 shadow-md'
               : 'text-slate-400 hover:text-white hover:bg-slate-800/50'
           }`}
         >
           <Tags className="w-4 h-4" />
-          <span>2. Master Kategori Transaksi ({transactionCategories.length})</span>
+          <span>5. Master Kategori</span>
         </button>
 
         <button
           onClick={() => setActiveTab('arus-kas')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all ${
+          className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all ${
             activeTab === 'arus-kas'
               ? 'bg-amber-500 text-slate-950 shadow-md'
               : 'text-slate-400 hover:text-white hover:bg-slate-800/50'
           }`}
         >
           <Wallet className="w-4 h-4 text-emerald-400" />
-          <span>3. Laporan Arus Kas</span>
+          <span>6. Arus Kas</span>
         </button>
       </div>
 
@@ -854,7 +1044,50 @@ export const FinanceModule: React.FC = () => {
     </div>
   )}
 
-      {/* TAB 2: MASTER KATEGORI TRANSAKSI */}
+      {/* TAB 2: NERACA & POSISI ASET */}
+      {activeTab === 'neraca' && (
+        <NeracaView
+          bankAccounts={bankAccounts}
+          fixedAssets={fixedAssets}
+          debts={debts}
+          projects={projects}
+          spks={spks}
+          inventory={inventory}
+          getAccountBalance={calculateAccountBalance}
+          formatIDR={formatIDR}
+          openQuickOwnerLoanModal={openQuickOwnerLoanModal}
+          openAssetModal={() => setIsAssetModalOpen(true)}
+        />
+      )}
+
+      {/* TAB 3: HUTANG & PIUTANG */}
+      {activeTab === 'hutang-piutang' && (
+        <HutangPiutangView
+          debts={debts}
+          bankAccounts={bankAccounts}
+          formatIDR={formatIDR}
+          openQuickOwnerLoanModal={openQuickOwnerLoanModal}
+          openDebtModal={() => setIsDebtModalOpen(true)}
+          onOpenPayDebt={(debt) => {
+            setSelectedDebtForPay(debt);
+            setPayDebtAmount(debt.remainingAmount);
+            setIsDebtPayModalOpen(true);
+          }}
+          onDeleteDebt={deleteDebt}
+        />
+      )}
+
+      {/* TAB 4: ASET TETAP & MESIN */}
+      {activeTab === 'aset-tetap' && (
+        <AsetTetapView
+          fixedAssets={fixedAssets}
+          formatIDR={formatIDR}
+          openAssetModal={() => setIsAssetModalOpen(true)}
+          onDeleteAsset={deleteFixedAsset}
+        />
+      )}
+
+      {/* TAB 5: MASTER KATEGORI TRANSAKSI */}
       {activeTab === 'kategori' && (
         <div className="space-y-6">
           <div className="bg-slate-900 p-6 rounded-2xl border border-slate-800 space-y-6">
@@ -1912,6 +2145,52 @@ export const FinanceModule: React.FC = () => {
           </div>
         </div>
       )}
+
+      {/* DEBT MODAL */}
+      <DebtModal
+        isOpen={isDebtModalOpen}
+        onClose={() => setIsDebtModalOpen(false)}
+        onSubmit={handleCreateDebtSubmit}
+        debtTitle={debtTitle} setDebtTitle={setDebtTitle}
+        debtType={debtType} setDebtType={setDebtType}
+        debtCounterparty={debtCounterparty} setDebtCounterparty={setDebtCounterparty}
+        debtAmount={debtAmount} setDebtAmount={setDebtAmount}
+        debtDepositAccount={debtDepositAccount} setDebtDepositAccount={setDebtDepositAccount}
+        debtRecordInjection={debtRecordInjection} setDebtRecordInjection={setDebtRecordInjection}
+        debtNotes={debtNotes} setDebtNotes={setDebtNotes}
+        bankAccounts={bankAccounts}
+      />
+
+      {/* DEBT PAY MODAL */}
+      <DebtPayModal
+        isOpen={isDebtPayModalOpen}
+        onClose={() => setIsDebtPayModalOpen(false)}
+        onSubmit={handleDebtPaySubmit}
+        debtItem={selectedDebtForPay}
+        payAmount={payDebtAmount} setPayAmount={setPayDebtAmount}
+        payAccount={payDebtAccount} setPayAccount={setPayDebtAccount}
+        payDate={payDebtDate} setPayDate={setPayDebtDate}
+        payNotes={payDebtNotes} setPayNotes={setPayDebtNotes}
+        bankAccounts={bankAccounts}
+        formatIDR={formatIDR}
+      />
+
+      {/* ASSET MODAL */}
+      <AssetModal
+        isOpen={isAssetModalOpen}
+        onClose={() => setIsAssetModalOpen(false)}
+        onSubmit={handleCreateAssetSubmit}
+        assetName={assetName} setAssetName={setAssetName}
+        assetCategory={assetCategory} setAssetCategory={setAssetCategory}
+        assetPurchaseDate={assetPurchaseDate} setAssetPurchaseDate={setAssetPurchaseDate}
+        assetPurchasePrice={assetPurchasePrice} setAssetPurchasePrice={setAssetPurchasePrice}
+        assetUsefulLife={assetUsefulLife} setAssetUsefulLife={setAssetUsefulLife}
+        assetStatus={assetStatus} setAssetStatus={setAssetStatus}
+        assetFundingAccount={assetFundingAccount} setAssetFundingAccount={setAssetFundingAccount}
+        assetRecordExpense={assetRecordExpense} setAssetRecordExpense={setAssetRecordExpense}
+        assetNotes={assetNotes} setAssetNotes={setAssetNotes}
+        bankAccounts={bankAccounts}
+      />
 
     </div>
   );
