@@ -5,6 +5,7 @@ import {
   NeracaView, 
   HutangPiutangView, 
   AsetTetapView, 
+  LaporanEvaluasiKategoriView,
   DebtModal, 
   DebtPayModal, 
   AssetModal 
@@ -42,7 +43,8 @@ import {
   Coins,
   Truck,
   HandCoins,
-  Calendar
+  Calendar,
+  BarChart3
 } from 'lucide-react';
 
 export const FinanceModule: React.FC = () => {
@@ -79,7 +81,7 @@ export const FinanceModule: React.FC = () => {
   } = useERP();
 
   // Navigation Tab State
-  const [activeTab, setActiveTab] = useState<'jurnal' | 'neraca' | 'hutang-piutang' | 'aset-tetap' | 'kategori' | 'arus-kas'>('jurnal');
+  const [activeTab, setActiveTab] = useState<'jurnal' | 'neraca' | 'hutang-piutang' | 'aset-tetap' | 'kategori' | 'arus-kas' | 'evaluasi-kategori'>('jurnal');
 
   // Modals
   const [isTxModalOpen, setIsTxModalOpen] = useState(false);
@@ -902,6 +904,18 @@ export const FinanceModule: React.FC = () => {
           <Wallet className="w-4 h-4 text-emerald-400" />
           <span>6. Arus Kas</span>
         </button>
+
+        <button
+          onClick={() => setActiveTab('evaluasi-kategori')}
+          className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all ${
+            activeTab === 'evaluasi-kategori'
+              ? 'bg-amber-500 text-slate-950 shadow-md'
+              : 'text-slate-400 hover:text-white hover:bg-slate-800/50'
+          }`}
+        >
+          <BarChart3 className="w-4 h-4 text-rose-400" />
+          <span>7. Evaluasi Bulanan Kategori</span>
+        </button>
       </div>
 
       {/* TAB 1: JURNAL & REKENING BANK */}
@@ -1401,6 +1415,22 @@ export const FinanceModule: React.FC = () => {
             </div>
           </div>
         </div>
+      )}
+
+      {/* TAB 7: LAPORAN EVALUASI BULANAN PER KATEGORI */}
+      {activeTab === 'evaluasi-kategori' && (
+        <LaporanEvaluasiKategoriView
+          financeTransactions={financeTransactions.filter(t => isDateInPeriod(t.date))}
+          transactionCategories={transactionCategories}
+          formatIDR={formatIDR}
+          periodLabel={
+            periodType === 'today' ? 'Hari Ini' :
+            periodType === 'this_month' ? 'Bulan Ini' :
+            periodType === 'last_month' ? 'Bulan Lalu' :
+            periodType === 'this_year' ? 'Tahun Ini' :
+            periodType === 'custom' ? `Kustom (${startDate} s.d ${endDate})` : 'Semua Data'
+          }
+        />
       )}
 
       {/* Transfer / Pindah Dompet Modal */}

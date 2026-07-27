@@ -1,11 +1,14 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { 
   FixedAsset, 
   DebtItem, 
   BankAccount, 
   Project, 
   SPK, 
-  InventoryItem 
+  InventoryItem,
+  FinanceTransaction,
+  TransactionCategory,
+  isIncomeTransaction
 } from '../types';
 import { 
   Scale, 
@@ -26,7 +29,12 @@ import {
   DollarSign,
   TrendingUp,
   CreditCard,
-  UserCheck
+  UserCheck,
+  BarChart3,
+  Printer,
+  ChevronRight,
+  Search,
+  PieChart
 } from 'lucide-react';
 
 interface NeracaViewProps {
@@ -1057,6 +1065,384 @@ export const AssetModal: React.FC<AssetModalProps> = ({
             </button>
           </div>
         </form>
+      </div>
+    </div>
+  );
+};
+
+/* ============================================================================
+   LAPORAN EVALUASI BULANAN PER KATEGORI (REVENUE & EXPENSE EVALUATION)
+   ============================================================================ */
+interface LaporanEvaluasiKategoriViewProps {
+  financeTransactions: FinanceTransaction[];
+  transactionCategories: TransactionCategory[];
+  formatIDR: (val: number) => void | string;
+  periodLabel?: string;
+}
+
+export const LaporanEvaluasiKategoriView: React.FC<LaporanEvaluasiKategoriViewProps> = ({
+  financeTransactions,
+  transactionCategories,
+  formatIDR,
+  periodLabel = 'Periode Terpilih'
+}) => {
+  const [selectedCatFilter, setSelectedCatFilter] = useState<'ALL' | 'EXPENSE' | 'INCOME'>('EXPENSE');
+  const [searchCategory, setSearchCategory] = useState('');
+  const [expandedCategory, setExpandedCategory] = useState<string | null>(null);
+
+  // Helper map transaction type to standard category name
+  const getTxCategoryName = (tx: FinanceTransaction): string => {
+    if (tx.category && tx.category.trim() !== '') {
+      return tx.category.trim();
+    }
+    const t = String(tx.type);
+    if (t === 'INCOME_DP') return 'Pembayaran PO / DP Customer';
+    if (t === 'INCOME_PELUNASAN') return 'Pelunasan PO Customer';
+    if (t === 'EXPENSE_MATERIAL') return 'Bahan Baku & Material';
+    if (t === 'EXPENSE_VENDOR_JAHIT') return 'Upah Makloon Jahit';
+    if (t === 'EXPENSE_VENDOR_BORDIR') return 'Gaji & Upah Bordir';
+    if (t === 'EXPENSE_OPERATIONAL') return 'Operasional Workshop';
+    if (t === 'EXPENSE_PACKAGING') return 'Packaging & Aksesoris';
+    if (t === 'EXPENSE_ONGKIR') return 'Ongkos Kirim & Ekspedisi';
+    if (t === 'TRANSFER') return 'Transfer / Internal';
+    return 'Expenses Lainnya';
+  };
+
+  // Exclude transfer transactions from expense/income evaluation
+  const nonTransferTxs = financeTransactions.filter(t => t.type !== 'TRANSFER');
+
+  // Total Income & Expense in period
+  const totalIncome = nonTransferTxs
+    .filter(t => isIncomeTransaction(t, transactionCategories))
+    .reduce((sum, t) => sum + t.amount, 0);
+
+  const totalExpense = nonTransferTxs
+    .filter(t => !isIncomeTransaction(t, transactionCategories))
+    .reduce((sum, t) => sum + t.amount, 0);
+
+  const netResult = totalIncome - totalExpense;
+
+  // Group Expenses by Category
+  const expenseByCatMap: Record<string, { total: number; count: number; txs: FinanceTransaction[] }> = {};
+  nonTransferTxs
+    .filter(t => !isIncomeTransaction(t, transactionCategories))
+    .forEach(tx => {
+      const catName = getTxCategoryName(tx);
+      if (!expenseByCatMap[catName]) {
+        expenseByCatMap[catName] = { total: 0, count: 0, txs: [] };
+      }
+      expenseByCatMap[catName].total += tx.amount;
+      expenseByCatMap[catName].count += 1;
+      expenseByCatMap[catName].txs.push(tx);
+    });
+
+  // Group Incomes by Category
+  const incomeByCatMap: Record<string, { total: number; count: number; txs: FinanceTransaction[] }> = {};
+  nonTransferTxs
+    .filter(t => isIncomeTransaction(t, transactionCategories))
+    .forEach(tx => {
+      const catName = getTxCategoryName(tx);
+      if (!incomeByCatMap[catName]) {
+        incomeByCatMap[catName] = { total: 0, count: 0, txs: [] };
+      }
+      incomeByCatMap[catName].total += tx.amount;
+      incomeByCatMap[catName].count += 1;
+      incomeByCatMap[catName].txs.push(tx);
+    });
+
+  // Master categories list merged with dynamic categories found in transactions
+  const expenseCategoriesList = Array.from(new Set([
+    ...transactionCategories.filter(c => c.type === 'EXPENSE').map(c => c.name),
+    ...Object.keys(expenseByCatMap)
+  ])).map(catName => {
+    const data = expenseByCatMap[catName] || { total: 0, count: 0, txs: [] };
+    const pct = totalExpense > 0 ? (data.total / totalExpense) * 100 : 0;
+    return {
+      name: catName,
+      type: 'EXPENSE' as const,
+      total: data.total,
+      count: data.count,
+      pct,
+      txs: data.txs
+    };
+  }).sort((a, b) => b.total - a.total);
+
+  const incomeCategoriesList = Array.from(new Set([
+    ...transactionCategories.filter(c => c.type === 'INCOME').map(c => c.name),
+    ...Object.keys(incomeByCatMap)
+  ])).map(catName => {
+    const data = incomeByCatMap[catName] || { total: 0, count: 0, txs: [] };
+    const pct = totalIncome > 0 ? (data.total / totalIncome) * 100 : 0;
+    return {
+      name: catName,
+      type: 'INCOME' as const,
+      total: data.total,
+      count: data.count,
+      pct,
+      txs: data.txs
+    };
+  }).sort((a, b) => b.total - a.total);
+
+  // Top Cost Category
+  const topExpenseCat = expenseCategoriesList.length > 0 ? expenseCategoriesList[0] : null;
+
+  // Filtered categories based on selected tab and search
+  const displayedCategories = (selectedCatFilter === 'EXPENSE' ? expenseCategoriesList :
+    selectedCatFilter === 'INCOME' ? incomeCategoriesList :
+    [...expenseCategoriesList, ...incomeCategoriesList]
+  ).filter(c => c.name.toLowerCase().includes(searchCategory.toLowerCase()));
+
+  return (
+    <div className="space-y-6">
+      {/* Executive Header Banner */}
+      <div className="bg-slate-900 p-6 rounded-2xl border border-slate-800 shadow-xl">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-800 pb-4">
+          <div>
+            <div className="flex items-center gap-2 mb-1">
+              <span className="text-[10px] font-mono font-bold bg-amber-500/20 text-amber-400 border border-amber-500/30 px-2.5 py-0.5 rounded-full uppercase">
+                {periodLabel}
+              </span>
+              <span className="text-xs text-slate-400 font-medium">EVALUASI KATEGORI TRANSAKSI</span>
+            </div>
+            <h2 className="text-xl font-extrabold text-white flex items-center gap-2">
+              <BarChart3 className="w-6 h-6 text-amber-400" />
+              Laporan Evaluasi Pengeluaran & Pemasukan Per Kategori
+            </h2>
+            <p className="text-xs text-slate-400 mt-1 max-w-2xl">
+              Breakdown rinci porsi pengeluaran (Bahan Baku, Operasional, Gaji Bordir, Maintenance, Expenses Lainnya) dan Pemasukan untuk evaluasi anggaran bulanan.
+            </p>
+          </div>
+
+          <button
+            onClick={() => window.print()}
+            className="inline-flex items-center gap-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold px-4 py-2 rounded-xl transition-all text-xs shadow-lg"
+          >
+            <Printer className="w-4 h-4" />
+            <span>Cetak PDF Evaluasi</span>
+          </button>
+        </div>
+
+        {/* 4 Summary Cards Top */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mt-6">
+          <div className="bg-slate-950 p-4 rounded-xl border border-slate-800/80">
+            <span className="text-xs text-slate-400 font-semibold uppercase block">Total Pengeluaran (Beban)</span>
+            <div className="text-xl font-extrabold text-rose-400 mt-1">
+              {formatIDR(totalExpense)}
+            </div>
+            <span className="text-[10px] text-slate-500 mt-1 block">{expenseCategoriesList.filter(c => c.total > 0).length} Kategori Aktif</span>
+          </div>
+
+          <div className="bg-slate-950 p-4 rounded-xl border border-slate-800/80">
+            <span className="text-xs text-slate-400 font-semibold uppercase block">Total Pemasukan (Omset)</span>
+            <div className="text-xl font-extrabold text-emerald-400 mt-1">
+              {formatIDR(totalIncome)}
+            </div>
+            <span className="text-[10px] text-slate-500 mt-1 block">{incomeCategoriesList.filter(c => c.total > 0).length} Kategori Aktif</span>
+          </div>
+
+          <div className="bg-slate-950 p-4 rounded-xl border border-slate-800/80">
+            <span className="text-xs text-slate-400 font-semibold uppercase block">Pengeluaran Terbesar</span>
+            <div className="text-sm font-bold text-amber-300 mt-1 truncate">
+              {topExpenseCat && topExpenseCat.total > 0 ? topExpenseCat.name : '-'}
+            </div>
+            <span className="text-[11px] text-slate-400 font-semibold mt-0.5 block">
+              {topExpenseCat && topExpenseCat.total > 0 ? `${formatIDR(topExpenseCat.total)} (${topExpenseCat.pct.toFixed(1)}%)` : 'Belum Ada Data'}
+            </span>
+          </div>
+
+          <div className="bg-slate-950 p-4 rounded-xl border border-slate-800/80">
+            <span className="text-xs text-slate-400 font-semibold uppercase block">Laba Kas Bersih</span>
+            <div className={`text-xl font-extrabold mt-1 ${netResult >= 0 ? 'text-blue-400' : 'text-rose-400'}`}>
+              {formatIDR(netResult)}
+            </div>
+            <span className="text-[10px] text-slate-500 mt-1 block">Net Cashflow Periode Ini</span>
+          </div>
+        </div>
+      </div>
+
+      {/* Filter and Breakdown Section */}
+      <div className="bg-slate-900 p-6 rounded-2xl border border-slate-800 space-y-4">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 pb-3 border-b border-slate-800">
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => setSelectedCatFilter('EXPENSE')}
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all ${
+                selectedCatFilter === 'EXPENSE'
+                  ? 'bg-rose-500 text-white shadow-md'
+                  : 'bg-slate-950 text-slate-400 hover:text-white border border-slate-800'
+              }`}
+            >
+              Evaluasi Pengeluaran ({expenseCategoriesList.length})
+            </button>
+            <button
+              onClick={() => setSelectedCatFilter('INCOME')}
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all ${
+                selectedCatFilter === 'INCOME'
+                  ? 'bg-emerald-500 text-slate-950 shadow-md'
+                  : 'bg-slate-950 text-slate-400 hover:text-white border border-slate-800'
+              }`}
+            >
+              Evaluasi Pemasukan ({incomeCategoriesList.length})
+            </button>
+            <button
+              onClick={() => setSelectedCatFilter('ALL')}
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all ${
+                selectedCatFilter === 'ALL'
+                  ? 'bg-amber-500 text-slate-950 shadow-md'
+                  : 'bg-slate-950 text-slate-400 hover:text-white border border-slate-800'
+              }`}
+            >
+              Semua Kategori
+            </button>
+          </div>
+
+          <div className="relative w-full sm:w-64">
+            <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              placeholder="Cari nama kategori..."
+              value={searchCategory}
+              onChange={(e) => setSearchCategory(e.target.value)}
+              className="w-full bg-slate-950 border border-slate-800 rounded-xl pl-9 pr-3 py-1.5 text-xs text-white focus:outline-none focus:border-amber-500"
+            />
+          </div>
+        </div>
+
+        {/* Categories List Breakdown Cards */}
+        <div className="space-y-3">
+          {displayedCategories.length === 0 ? (
+            <div className="text-center py-10 text-slate-500 text-xs">
+              Tidak ada data transaksi kategori pada periode ini.
+            </div>
+          ) : (
+            displayedCategories.map((cat, idx) => {
+              const isExpanded = expandedCategory === cat.name;
+              const isExpense = cat.type === 'EXPENSE';
+
+              // Recommendation / Badge Status
+              let statusText = 'Normal';
+              let statusBg = 'bg-slate-800 text-slate-300';
+              if (isExpense) {
+                if (cat.pct > 35) {
+                  statusText = 'Dominan / Beban Utama';
+                  statusBg = 'bg-rose-500/20 text-rose-400 border border-rose-500/30';
+                } else if (cat.pct > 20) {
+                  statusText = 'Kontrol Rutin';
+                  statusBg = 'bg-amber-500/20 text-amber-400 border border-amber-500/30';
+                } else {
+                  statusText = 'Efisien / Standar';
+                  statusBg = 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30';
+                }
+              } else {
+                if (cat.pct > 40) {
+                  statusText = 'Sumber Utama Omset';
+                  statusBg = 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30';
+                } else {
+                  statusText = 'Pemasukan Pendukung';
+                  statusBg = 'bg-blue-500/20 text-blue-400 border border-blue-500/30';
+                }
+              }
+
+              return (
+                <div key={`${cat.type}-${cat.name}-${idx}`} className="bg-slate-950 border border-slate-800/80 rounded-xl overflow-hidden hover:border-slate-700 transition-all">
+                  <div className="p-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
+                    <div className="flex-1">
+                      <div className="flex items-center gap-2">
+                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded font-mono ${
+                          isExpense ? 'bg-rose-500/20 text-rose-400' : 'bg-emerald-500/20 text-emerald-400'
+                        }`}>
+                          {isExpense ? 'BEBAN / EXPENSE' : 'PEMASUKAN'}
+                        </span>
+                        <h4 className="font-bold text-white text-sm">{cat.name}</h4>
+                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${statusBg}`}>
+                          {statusText}
+                        </span>
+                      </div>
+
+                      {/* Progress Bar Proportion */}
+                      <div className="mt-3 max-w-md">
+                        <div className="flex justify-between items-center text-[10px] font-semibold text-slate-400 mb-1">
+                          <span>Porsi terhadap total {isExpense ? 'pengeluaran' : 'pemasukan'}</span>
+                          <span className={isExpense ? 'text-rose-400' : 'text-emerald-400'}>{cat.pct.toFixed(1)}%</span>
+                        </div>
+                        <div className="w-full bg-slate-900 h-2 rounded-full overflow-hidden border border-slate-800">
+                          <div
+                            className={`h-full transition-all duration-500 ${
+                              isExpense
+                                ? (cat.pct > 35 ? 'bg-rose-500' : cat.pct > 20 ? 'bg-amber-500' : 'bg-emerald-500')
+                                : 'bg-emerald-500'
+                            }`}
+                            style={{ width: `${Math.min(100, cat.pct)}%` }}
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between md:justify-end gap-6 border-t md:border-t-0 border-slate-900 pt-3 md:pt-0">
+                      <div className="text-left md:text-right">
+                        <span className="text-[10px] text-slate-500 uppercase font-semibold block">Total Nominal</span>
+                        <span className={`text-base font-extrabold ${isExpense ? 'text-rose-400' : 'text-emerald-400'}`}>
+                          {formatIDR(cat.total)}
+                        </span>
+                        <span className="text-[10px] text-slate-500 block">{cat.count} Transaksi</span>
+                      </div>
+
+                      <button
+                        onClick={() => setExpandedCategory(isExpanded ? null : cat.name)}
+                        className="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-slate-300 font-semibold text-xs rounded-lg border border-slate-800 flex items-center gap-1 transition-all"
+                      >
+                        <span>{isExpanded ? 'Sembunyikan' : 'Rincian TX'}</span>
+                        <ChevronRight className={`w-3.5 h-3.5 transition-transform ${isExpanded ? 'rotate-90' : ''}`} />
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Expanded Transaction Details */}
+                  {isExpanded && (
+                    <div className="bg-slate-900/90 border-t border-slate-800 p-4 space-y-2">
+                      <h5 className="text-xs font-bold text-amber-400 flex items-center gap-1.5">
+                        <FileText className="w-3.5 h-3.5" />
+                        Daftar Transaksi Kategori: {cat.name} ({cat.txs.length})
+                      </h5>
+
+                      {cat.txs.length === 0 ? (
+                        <div className="text-xs text-slate-500 py-2">Belum ada transaksi di periode ini.</div>
+                      ) : (
+                        <div className="overflow-x-auto">
+                          <table className="w-full text-left text-xs">
+                            <thead>
+                              <tr className="text-slate-400 border-b border-slate-800">
+                                <th className="p-2">Tanggal</th>
+                                <th className="p-2">Project / Keterangan</th>
+                                <th className="p-2">Rekening</th>
+                                <th className="p-2 text-right">Nominal</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-800/60">
+                              {cat.txs.map((tx) => (
+                                <tr key={tx.id} className="hover:bg-slate-950/50">
+                                  <td className="p-2 text-slate-300 font-mono">{tx.date}</td>
+                                  <td className="p-2 text-white">
+                                    {tx.projectName ? <span className="font-semibold text-amber-300 mr-1.5">[{tx.projectName}]</span> : null}
+                                    {tx.notes || '-'}
+                                  </td>
+                                  <td className="p-2 text-slate-400">{tx.account}</td>
+                                  <td className={`p-2 text-right font-bold ${isExpense ? 'text-rose-400' : 'text-emerald-400'}`}>
+                                    {formatIDR(tx.amount)}
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })
+          )}
+        </div>
       </div>
     </div>
   );
