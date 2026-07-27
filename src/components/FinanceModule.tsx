@@ -41,7 +41,8 @@ import {
   Layers,
   Coins,
   Truck,
-  HandCoins
+  HandCoins,
+  Calendar
 } from 'lucide-react';
 
 export const FinanceModule: React.FC = () => {
@@ -125,6 +126,37 @@ export const FinanceModule: React.FC = () => {
   // Filter state
   const [filterType, setFilterType] = useState<'all' | 'income' | 'expense' | 'transfer'>('all');
   const [searchTerm, setSearchTerm] = useState('');
+  const [periodType, setPeriodType] = useState<'all' | 'today' | 'this_month' | 'last_month' | 'this_year' | 'custom'>('all');
+  const [startDate, setStartDate] = useState<string>('');
+  const [endDate, setEndDate] = useState<string>('');
+
+  // Date in Period Helper
+  const isDateInPeriod = (dateStr?: string) => {
+    if (!dateStr || periodType === 'all') return true;
+    
+    const cleanDate = dateStr.slice(0, 10);
+    const now = new Date();
+    const yearNow = now.getFullYear();
+    const monthNow = String(now.getMonth() + 1).padStart(2, '0');
+    const todayStr = `${yearNow}-${monthNow}-${String(now.getDate()).padStart(2, '0')}`;
+    const thisMonthPrefix = `${yearNow}-${monthNow}`;
+
+    const prevMonthDate = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+    const prevYear = prevMonthDate.getFullYear();
+    const prevMonth = String(prevMonthDate.getMonth() + 1).padStart(2, '0');
+    const lastMonthPrefix = `${prevYear}-${prevMonth}`;
+
+    if (periodType === 'today') return cleanDate === todayStr;
+    if (periodType === 'this_month') return cleanDate.startsWith(thisMonthPrefix);
+    if (periodType === 'last_month') return cleanDate.startsWith(lastMonthPrefix);
+    if (periodType === 'this_year') return cleanDate.startsWith(String(yearNow));
+    if (periodType === 'custom') {
+      if (startDate && cleanDate < startDate) return false;
+      if (endDate && cleanDate > endDate) return false;
+      return true;
+    }
+    return true;
+  };
 
   // Form Tx (Pengeluaran)
   const [projectId, setProjectId] = useState('');
@@ -617,6 +649,8 @@ export const FinanceModule: React.FC = () => {
 
   // Filtered Transactions
   const filteredTransactions = financeTransactions.filter(tx => {
+    if (!isDateInPeriod(tx.date)) return false;
+
     const matchesSearch = 
       (tx.projectName && tx.projectName.toLowerCase().includes(searchTerm.toLowerCase())) ||
       (tx.notes && tx.notes.toLowerCase().includes(searchTerm.toLowerCase())) ||
@@ -652,10 +686,10 @@ export const FinanceModule: React.FC = () => {
           <button
             onClick={openQuickOwnerLoanModal}
             className="inline-flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-500 text-white font-bold px-3 py-2 rounded-xl transition-colors text-xs shadow-md border border-indigo-400/30"
-            title="Tambah Pinjaman Pemilik untuk Angkut & Beli Mesin Bordir 10Jt"
+            title="Tambah Pinjaman Pemilik / Hutang & Piutang Modal"
           >
             <HandCoins className="w-3.5 h-3.5 text-amber-300" />
-            <span>+ Pinjaman Pemilik (10Jt Mesin)</span>
+            <span>+ Hutang & Piutang</span>
           </button>
 
           <button
@@ -698,6 +732,101 @@ export const FinanceModule: React.FC = () => {
             <span>+ Pengeluaran</span>
           </button>
         </div>
+      </div>
+
+      {/* FILTER PERIODE TANGGAL & BULAN */}
+      <div className="bg-slate-900 border border-slate-800 p-3.5 rounded-2xl flex flex-wrap items-center justify-between gap-3 shadow-md">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs font-bold text-slate-300 flex items-center gap-1.5 mr-1">
+            <Calendar className="w-4 h-4 text-amber-400" />
+            Filter Periode Laporan:
+          </span>
+          
+          <button
+            onClick={() => setPeriodType('all')}
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
+              periodType === 'all'
+                ? 'bg-amber-500 text-slate-950 shadow-sm'
+                : 'bg-slate-950 text-slate-400 hover:text-white border border-slate-800'
+            }`}
+          >
+            Semua Data
+          </button>
+
+          <button
+            onClick={() => setPeriodType('today')}
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
+              periodType === 'today'
+                ? 'bg-amber-500 text-slate-950 shadow-sm'
+                : 'bg-slate-950 text-slate-400 hover:text-white border border-slate-800'
+            }`}
+          >
+            Hari Ini
+          </button>
+
+          <button
+            onClick={() => setPeriodType('this_month')}
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
+              periodType === 'this_month'
+                ? 'bg-amber-500 text-slate-950 shadow-sm'
+                : 'bg-slate-950 text-slate-400 hover:text-white border border-slate-800'
+            }`}
+          >
+            Bulan Ini
+          </button>
+
+          <button
+            onClick={() => setPeriodType('last_month')}
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
+              periodType === 'last_month'
+                ? 'bg-amber-500 text-slate-950 shadow-sm'
+                : 'bg-slate-950 text-slate-400 hover:text-white border border-slate-800'
+            }`}
+          >
+            Bulan Lalu
+          </button>
+
+          <button
+            onClick={() => setPeriodType('this_year')}
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
+              periodType === 'this_year'
+                ? 'bg-amber-500 text-slate-950 shadow-sm'
+                : 'bg-slate-950 text-slate-400 hover:text-white border border-slate-800'
+            }`}
+          >
+            Tahun Ini
+          </button>
+
+          <button
+            onClick={() => setPeriodType('custom')}
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
+              periodType === 'custom'
+                ? 'bg-amber-500 text-slate-950 shadow-sm'
+                : 'bg-slate-950 text-slate-400 hover:text-white border border-slate-800'
+            }`}
+          >
+            Kustom Tanggal
+          </button>
+        </div>
+
+        {periodType === 'custom' && (
+          <div className="flex items-center gap-2 text-xs font-semibold text-slate-300">
+            <label className="text-slate-400">Dari:</label>
+            <input
+              type="date"
+              value={startDate}
+              onChange={(e) => setStartDate(e.target.value)}
+              className="bg-slate-950 border border-slate-700 text-white rounded-lg px-2.5 py-1 text-xs focus:outline-none focus:border-amber-500"
+            />
+            <label className="text-slate-400">s.d.:</label>
+            <input
+              type="date"
+              value={endDate}
+              onChange={(e) => setEndDate(e.target.value)}
+              className="bg-slate-950 border border-slate-700 text-white rounded-lg px-2.5 py-1 text-xs focus:outline-none focus:border-amber-500"
+            />
+          </div>
+        )}
       </div>
 
       {/* Navigation Sub-Tabs */}
@@ -1053,7 +1182,7 @@ export const FinanceModule: React.FC = () => {
       {/* TAB 3: HUTANG & PIUTANG */}
       {activeTab === 'hutang-piutang' && (
         <HutangPiutangView
-          debts={debts}
+          debts={debts.filter(d => isDateInPeriod(d.createdAt))}
           bankAccounts={bankAccounts}
           formatIDR={formatIDR}
           openQuickOwnerLoanModal={openQuickOwnerLoanModal}
@@ -1070,10 +1199,11 @@ export const FinanceModule: React.FC = () => {
       {/* TAB 4: ASET TETAP & MESIN */}
       {activeTab === 'aset-tetap' && (
         <AsetTetapView
-          fixedAssets={fixedAssets}
+          fixedAssets={fixedAssets.filter(f => isDateInPeriod(f.purchaseDate))}
           formatIDR={formatIDR}
           openAssetModal={() => setIsAssetModalOpen(true)}
           onDeleteAsset={deleteFixedAsset}
+          onUpdateAsset={updateFixedAsset}
         />
       )}
 
@@ -1225,13 +1355,13 @@ export const FinanceModule: React.FC = () => {
             </div>
 
             {/* Account Summary Cards */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
               <div className="bg-slate-950 p-4 rounded-xl border border-slate-800">
                 <span className="text-xs text-slate-400 font-semibold uppercase">Total Penerimaan (In)</span>
                 <div className="text-xl font-extrabold text-emerald-400 mt-1">
                   {formatIDR(
                     financeTransactions
-                      .filter(t => isIncomeTx(t))
+                      .filter(t => isDateInPeriod(t.date) && isIncomeTx(t))
                       .reduce((sum, t) => sum + t.amount, 0)
                   )}
                 </div>
@@ -1242,7 +1372,21 @@ export const FinanceModule: React.FC = () => {
                 <div className="text-xl font-extrabold text-rose-400 mt-1">
                   {formatIDR(
                     financeTransactions
-                      .filter(t => !isIncomeTx(t) && t.type !== 'TRANSFER')
+                      .filter(t => isDateInPeriod(t.date) && !isIncomeTx(t) && t.type !== 'TRANSFER')
+                      .reduce((sum, t) => sum + t.amount, 0)
+                  )}
+                </div>
+              </div>
+
+              <div className="bg-slate-950 p-4 rounded-xl border border-slate-800">
+                <span className="text-xs text-slate-400 font-semibold uppercase">Arus Kas Bersih (Net)</span>
+                <div className="text-xl font-extrabold text-blue-400 mt-1">
+                  {formatIDR(
+                    financeTransactions
+                      .filter(t => isDateInPeriod(t.date) && isIncomeTx(t))
+                      .reduce((sum, t) => sum + t.amount, 0) -
+                    financeTransactions
+                      .filter(t => isDateInPeriod(t.date) && !isIncomeTx(t) && t.type !== 'TRANSFER')
                       .reduce((sum, t) => sum + t.amount, 0)
                   )}
                 </div>

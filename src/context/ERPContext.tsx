@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useEffect } from 'react';
 import { 
   collection, 
   doc, 
+  getDoc,
   onSnapshot, 
   setDoc, 
   updateDoc, 
@@ -257,23 +258,41 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setter: React.Dispatch<React.SetStateAction<T[]>>
     ) => {
       const collRef = collection(db, collName);
+      const metaRef = doc(db, '_metadata', collName);
+
       const unsub = onSnapshot(collRef, async (snapshot) => {
         setIsFirebaseOnline(true);
-        if (snapshot.empty && initialDataArray.length > 0) {
-          // Seed collection in Firestore
+        if (snapshot.empty) {
           try {
-            const batch = writeBatch(db);
-            initialDataArray.forEach((item) => {
-              const docRef = doc(db, collName, item.id);
-              batch.set(docRef, item);
-            });
-            await batch.commit();
+            const metaSnap = await getDoc(metaRef);
+            if (!metaSnap.exists() && initialDataArray.length > 0) {
+              // First time seeding this collection in Firestore
+              const batch = writeBatch(db);
+              initialDataArray.forEach((item) => {
+                const docRef = doc(db, collName, item.id);
+                batch.set(docRef, item);
+              });
+              batch.set(metaRef, { seededAt: new Date().toISOString() });
+              await batch.commit();
+            } else {
+              // Already seeded previously, user deliberately deleted all items!
+              setter([]);
+            }
           } catch (e) {
-            console.error(`Error seeding ${collName} into Firestore:`, e);
+            console.error(`Error checking metadata for ${collName}:`, e);
+            setter([]);
           }
         } else {
           const items: T[] = snapshot.docs.map(d => d.data() as T);
           setter(items);
+          try {
+            const metaSnap = await getDoc(metaRef);
+            if (!metaSnap.exists()) {
+              await setDoc(metaRef, { seededAt: new Date().toISOString() });
+            }
+          } catch (e) {
+            // Ignore metadata write error
+          }
         }
       }, (err) => {
         console.error(`Firestore snapshot error for ${collName}:`, err);
@@ -314,6 +333,9 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       'spks',
       'financeTransactions',
       'bankAccounts',
+      'fixedAssets',
+      'debts',
+      '_metadata'
     ];
 
     // 1. Hard delete all production, financial, SPK, inventory, customer, and vendor collections

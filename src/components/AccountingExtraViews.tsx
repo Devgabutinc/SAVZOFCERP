@@ -113,7 +113,7 @@ export const NeracaView: React.FC<NeracaViewProps> = ({
               className="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs rounded-xl shadow-lg border border-indigo-400/30 flex items-center gap-2 transition-all"
             >
               <HandCoins className="w-4 h-4 text-amber-300" />
-              <span>+ Pinjaman Pemilik (10Jt Mesin Bordir)</span>
+              <span>+ Hutang & Piutang</span>
             </button>
             <button
               onClick={openAssetModal}
@@ -272,7 +272,7 @@ export const NeracaView: React.FC<NeracaViewProps> = ({
                 className="text-[11px] text-indigo-400 hover:underline font-bold flex items-center gap-1"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>+ Pinjaman Pemilik</span>
+                <span>+ Hutang & Piutang</span>
               </button>
             </div>
 
@@ -402,7 +402,7 @@ export const HutangPiutangView: React.FC<HutangPiutangViewProps> = ({
             className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs rounded-xl shadow-md border border-indigo-400/30 flex items-center gap-1.5"
           >
             <Coins className="w-4 h-4 text-amber-300" />
-            <span>+ Pinjaman Pemilik 10Jt (Mesin Bordir)</span>
+            <span>+ Catat Hutang / Piutang</span>
           </button>
           <button
             onClick={openDebtModal}
@@ -452,7 +452,7 @@ export const HutangPiutangView: React.FC<HutangPiutangViewProps> = ({
 
         {debts.length === 0 ? (
           <div className="text-center py-10 text-slate-500 text-xs">
-            Belum ada catatan hutang/piutang. Klik "+ Pinjaman Pemilik 10Jt (Mesin Bordir)" untuk mencatat suntikan modal awal.
+            Belum ada catatan hutang/piutang. Klik "+ Catat Hutang / Piutang" untuk mencatat hutang atau piutang baru.
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -534,13 +534,15 @@ interface AsetTetapViewProps {
   formatIDR: (val: number) => void | string;
   openAssetModal: () => void;
   onDeleteAsset: (id: string) => void;
+  onUpdateAsset?: (id: string, updates: Partial<FixedAsset>) => void;
 }
 
 export const AsetTetapView: React.FC<AsetTetapViewProps> = ({
   fixedAssets,
   formatIDR,
   openAssetModal,
-  onDeleteAsset
+  onDeleteAsset,
+  onUpdateAsset
 }) => {
   const totalVal = fixedAssets
     .filter(f => f.status !== 'Dijual / Afkir')
@@ -601,11 +603,19 @@ export const AsetTetapView: React.FC<AsetTetapViewProps> = ({
                 <span className="text-[10px] font-mono text-purple-400 uppercase font-bold block">{asset.category}</span>
                 <h3 className="font-bold text-white text-sm mt-0.5">{asset.name}</h3>
               </div>
-              <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                asset.status === 'Aktif' ? 'bg-emerald-500/20 text-emerald-400' : 'bg-amber-500/20 text-amber-400'
-              }`}>
-                {asset.status}
-              </span>
+              <select
+                value={asset.status}
+                onChange={(e) => onUpdateAsset && onUpdateAsset(asset.id, { status: e.target.value as any })}
+                className={`px-2 py-0.5 rounded text-[10px] font-bold border focus:outline-none bg-slate-950 cursor-pointer ${
+                  asset.status === 'Aktif' ? 'text-emerald-400 border-emerald-500/30' :
+                  asset.status === 'Rusak / Perbaikan' ? 'text-amber-400 border-amber-500/30' :
+                  'text-rose-400 border-rose-500/30'
+                }`}
+              >
+                <option value="Aktif">Aktif</option>
+                <option value="Rusak / Perbaikan">Rusak / Perbaikan</option>
+                <option value="Dijual / Afkir">Dijual / Afkir</option>
+              </select>
             </div>
 
             <div className="pt-2 border-t border-slate-800 flex justify-between items-center text-xs">
@@ -620,10 +630,11 @@ export const AsetTetapView: React.FC<AsetTetapViewProps> = ({
               {asset.notes && <div className="italic text-slate-500 mt-1">{asset.notes}</div>}
             </div>
 
-            <div className="pt-2 border-t border-slate-800 flex justify-end">
+            <div className="pt-2 border-t border-slate-800 flex justify-between items-center text-xs">
+              <span className="text-[10px] text-slate-500">Status Aset di DB</span>
               <button
                 onClick={() => onDeleteAsset(asset.id)}
-                className="text-[11px] text-rose-400 hover:underline"
+                className="text-[11px] text-rose-400 hover:underline font-semibold"
               >
                 Hapus Mesin
               </button>
