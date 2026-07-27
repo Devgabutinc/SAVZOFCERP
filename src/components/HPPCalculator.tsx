@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useERP } from '../context/ERPContext';
-import { FinanceTransaction } from '../types';
+import { FinanceTransaction, isIncomeTransaction } from '../types';
 import { 
   TrendingUp, 
   Calculator, 
@@ -39,6 +39,7 @@ export const HPPCalculator: React.FC = () => {
     inventory,
     financeTransactions, 
     bankAccounts,
+    transactionCategories = [],
     getAccountBalance,
     getProjectProfitReport, 
     getAllProjectsProfitReports, 
@@ -69,11 +70,11 @@ export const HPPCalculator: React.FC = () => {
 
   // Cash Flow Calculations
   const cashInTransactions = financeTransactions.filter(
-    t => t.type === 'INCOME_DP' || t.type === 'INCOME_PELUNASAN' || t.category?.includes('Pemasukan') || t.category?.includes('DP') || t.category?.includes('Pelunasan') || t.category?.includes('Modal')
+    t => isIncomeTransaction(t, transactionCategories)
   );
 
   const cashOutTransactions = financeTransactions.filter(
-    t => t.type !== 'INCOME_DP' && t.type !== 'INCOME_PELUNASAN' && t.type !== 'TRANSFER' && !t.category?.includes('Pemasukan') && !t.category?.includes('DP') && !t.category?.includes('Pelunasan') && !t.category?.includes('Modal')
+    t => !isIncomeTransaction(t, transactionCategories) && t.type !== 'TRANSFER'
   );
 
   const totalCashIn = cashInTransactions.reduce((sum, t) => sum + t.amount, 0);

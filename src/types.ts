@@ -315,3 +315,35 @@ export interface ProjectProfitReport {
   paidIncome: number;
   outstandingIncome: number;
 }
+
+export const isIncomeTransaction = (tx: FinanceTransaction, categories: TransactionCategory[] = []): boolean => {
+  if (!tx) return false;
+  // 1. Explicit expense types are NEVER income
+  if (tx.type && tx.type.startsWith('EXPENSE')) return false;
+  
+  // 2. Transfers are NEVER income (internal movements)
+  if (tx.type === 'TRANSFER' || tx.category?.toLowerCase().includes('transfer') || tx.category?.toLowerCase().includes('pindah dompet')) return false;
+
+  // 3. Explicit income types
+  if (tx.type === 'INCOME_DP' || tx.type === 'INCOME_PELUNASAN' || (tx.type && tx.type.startsWith('INCOME'))) return true;
+
+  // 4. Known income categories
+  const incomeCategoryNames = [
+    'DP Customer', 
+    'Pelunasan Customer', 
+    'Penjualan Sisa Kain / Perca', 
+    'Suntikan Modal / Investasi Owner', 
+    'Pemasukan Lain-lain',
+    'Penerimaan Piutang',
+    'Pencairan Pinjaman / Utang Usaha'
+  ];
+  if (tx.category && incomeCategoryNames.includes(tx.category)) return true;
+
+  // 5. Check against master categories
+  if (tx.category && categories && categories.length > 0) {
+    const matched = categories.find(c => c.name === tx.category);
+    if (matched) return matched.type === 'INCOME';
+  }
+
+  return false;
+};

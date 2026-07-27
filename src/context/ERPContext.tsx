@@ -27,7 +27,8 @@ import {
   DesignAttachment,
   TransactionCategory,
   FixedAsset,
-  DebtItem
+  DebtItem,
+  isIncomeTransaction
 } from '../types';
 import { generateSPKPDFDataUri, getSPKShareableUrl } from '../utils/spkPdf';
 import { compressBase64Image } from '../utils/imageCompressor';
@@ -1219,18 +1220,26 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const getAccountBalance = (accountName: string): number => {
-    const bankObj = bankAccounts.find(b => b.name === accountName);
+    if (!accountName) return 0;
+    const targetName = accountName.trim().toLowerCase();
+
+    const bankObj = bankAccounts.find(b => b.name.trim().toLowerCase() === targetName);
     let balance = bankObj ? (bankObj.initialBalance || 0) : 0;
 
     financeTransactions.forEach(t => {
-      const isIncome = t.type === 'INCOME_DP' || t.type === 'INCOME_PELUNASAN' || t.category?.includes('Pemasukan') || t.category?.includes('DP') || t.category?.includes('Pelunasan') || t.category?.includes('Modal');
-      if (isIncome) {
-        if (t.account === accountName) balance += t.amount;
-      } else if (t.type === 'TRANSFER') {
-        if (t.account === accountName) balance -= t.amount;
-        if (t.toAccount === accountName) balance += t.amount;
+      const isIncome = isIncomeTransaction(t, transactionCategories);
+      const isTransfer = t.type === 'TRANSFER' || t.category?.toLowerCase().includes('transfer') || t.category?.toLowerCase().includes('pindah dompet');
+
+      const tAccount = t.account ? t.account.trim().toLowerCase() : '';
+      const tToAccount = t.toAccount ? t.toAccount.trim().toLowerCase() : '';
+
+      if (isTransfer) {
+        if (tAccount === targetName) balance -= (t.amount || 0);
+        if (tToAccount === targetName) balance += (t.amount || 0);
+      } else if (isIncome) {
+        if (tAccount === targetName) balance += (t.amount || 0);
       } else {
-        if (t.account === accountName) balance -= t.amount;
+        if (tAccount === targetName) balance -= (t.amount || 0);
       }
     });
 

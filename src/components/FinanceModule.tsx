@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useERP } from '../context/ERPContext';
-import { FinanceTransaction, BankAccount, TransactionCategory, FixedAsset, DebtItem } from '../types';
+import { FinanceTransaction, BankAccount, TransactionCategory, FixedAsset, DebtItem, isIncomeTransaction } from '../types';
 import { 
   NeracaView, 
   HutangPiutangView, 
@@ -152,17 +152,7 @@ export const FinanceModule: React.FC = () => {
 
   // Helper to determine if a transaction is income
   const isIncomeTx = (tx: FinanceTransaction) => {
-    if (tx.type === 'INCOME_DP' || tx.type === 'INCOME_PELUNASAN') return true;
-    if (tx.type?.startsWith('INCOME')) return true;
-    const incomeCategoryNames = [
-      'DP Customer', 
-      'Pelunasan Customer', 
-      'Penjualan Sisa Kain / Perca', 
-      'Suntikan Modal / Investasi Owner', 
-      'Pemasukan Lain-lain'
-    ];
-    if (incomeCategoryNames.includes(tx.category)) return true;
-    return transactionCategories.some(c => c.type === 'INCOME' && c.name === tx.category);
+    return isIncomeTransaction(tx, transactionCategories);
   };
 
   // Role Check (Khusus Owner)
@@ -211,7 +201,21 @@ export const FinanceModule: React.FC = () => {
 
     const selectedProj = projects.find(p => p.id === editProjectId);
 
+    let updatedType = editingTx.type;
+    if (editingTx.type !== 'TRANSFER') {
+      const isInc = isIncomeTransaction({ ...editingTx, category: editCategory }, transactionCategories);
+      if (isInc) {
+        updatedType = editCategory === 'Pelunasan Customer' ? 'INCOME_PELUNASAN' : 'INCOME_DP';
+      } else {
+        if (editCategory.includes('Material') || editCategory.includes('Kain')) updatedType = 'EXPENSE_MATERIAL';
+        else if (editCategory.includes('Vendor') || editCategory.includes('Jahit') || editCategory.includes('Bordir') || editCategory.includes('Sablon')) updatedType = 'EXPENSE_VENDOR_JAHIT';
+        else if (editCategory.includes('Ongkir')) updatedType = 'EXPENSE_ONGKIR';
+        else updatedType = 'EXPENSE_OPERATIONAL';
+      }
+    }
+
     await updateFinanceTransaction(editingTx.id, {
+      type: updatedType,
       date: editDate,
       category: editCategory,
       amount: editAmount,
@@ -276,21 +280,7 @@ export const FinanceModule: React.FC = () => {
 
   // Dynamic Account Balance Calculation
   const calculateAccountBalance = (accountName: string) => {
-    const bankObj = bankAccounts.find(b => b.name === accountName);
-    let balance = bankObj ? (bankObj.initialBalance || 0) : 0;
-
-    financeTransactions.forEach(t => {
-      if (isIncomeTx(t)) {
-        if (t.account === accountName) balance += t.amount;
-      } else if (t.type === 'TRANSFER') {
-        if (t.account === accountName) balance -= t.amount;      // Source account
-        if (t.toAccount === accountName) balance += t.amount;    // Destination account
-      } else {
-        if (t.account === accountName) balance -= t.amount;      // Expense
-      }
-    });
-
-    return balance;
+    return getAccountBalance(accountName);
   };
 
   const handleSelectPaymentCategory = (catName: string) => {
