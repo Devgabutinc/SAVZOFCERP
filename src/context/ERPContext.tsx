@@ -1228,6 +1228,8 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       projectId: proj.id,
       projectName: proj.projectName,
       customerName: proj.customerName,
+      date: proj.date || '',
+      notes: proj.notes || '',
       sellingPrice,
       costMaterial,
       costLabor,

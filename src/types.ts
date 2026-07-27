@@ -304,6 +304,8 @@ export interface ProjectProfitReport {
   projectId: string;
   projectName: string;
   customerName: string;
+  date?: string;
+  notes?: string;
   sellingPrice: number;
   costMaterial: number; // BBB
   costLabor: number;    // BTKL (Jahit, Bordir, Sablon)

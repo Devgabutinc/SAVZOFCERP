@@ -1348,14 +1348,20 @@ export const FinanceModule: React.FC = () => {
       {activeTab === 'arus-kas' && (
         <div className="space-y-6">
           <div className="bg-slate-900 p-6 rounded-2xl border border-slate-800 space-y-6">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-800 pb-4">
               <div>
                 <h2 className="text-lg font-bold text-white flex items-center gap-2">
                   <Wallet className="w-5 h-5 text-emerald-400" />
                   Laporan Arus Kas Operasional (Cash Flow)
                 </h2>
                 <p className="text-xs text-slate-400 mt-1">
-                  Arus Kas Masuk vs Arus Kas Keluar & Saldo Kas Terakhir.
+                  Arus Kas Masuk vs Arus Kas Keluar & Saldo Kas Terakhir ({
+                    periodType === 'today' ? 'Hari Ini' :
+                    periodType === 'this_month' ? 'Bulan Ini' :
+                    periodType === 'last_month' ? 'Bulan Lalu' :
+                    periodType === 'this_year' ? 'Tahun Ini' :
+                    periodType === 'custom' ? `Kustom (${startDate} s.d ${endDate})` : 'Semua Periode'
+                  }).
                 </p>
               </div>
 
@@ -1364,7 +1370,7 @@ export const FinanceModule: React.FC = () => {
                 className="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-3.5 py-2 rounded-xl transition-colors text-xs shadow-md"
               >
                 <Printer className="w-4 h-4" />
-                <span>Cetak PDF Arus Kas</span>
+                <span>Cetak PDF Arus Kas (+Catatan)</span>
               </button>
             </div>
 
@@ -1410,6 +1416,56 @@ export const FinanceModule: React.FC = () => {
                 <span className="text-xs text-slate-400 font-semibold uppercase">Total Kas Likuid</span>
                 <div className="text-xl font-extrabold text-amber-400 mt-1">
                   {formatIDR(bankAccounts.reduce((sum, b) => sum + calculateAccountBalance(b.name), 0))}
+                </div>
+              </div>
+            </div>
+
+            {/* Table Detail Arus Kas dengan Catatan */}
+            <div className="space-y-3 pt-2">
+              <h3 className="text-sm font-bold text-white flex items-center justify-between">
+                <span>Rincian Transaksi Arus Kas Periode Ini ({filteredTransactions.length} Transaksi)</span>
+              </h3>
+
+              <div className="bg-slate-950 border border-slate-800 rounded-xl overflow-hidden">
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead>
+                      <tr className="bg-slate-900 text-slate-400 border-b border-slate-800">
+                        <th className="p-3">Tanggal</th>
+                        <th className="p-3">Kategori</th>
+                        <th className="p-3">Project / Catatan / Keterangan</th>
+                        <th className="p-3">Rekening</th>
+                        <th className="p-3 text-right">Nominal</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-800/60">
+                      {filteredTransactions.length === 0 ? (
+                        <tr>
+                          <td colSpan={5} className="p-6 text-center text-slate-500">
+                            Tidak ada transaksi arus kas untuk periode terpilih.
+                          </td>
+                        </tr>
+                      ) : (
+                        filteredTransactions.map(t => {
+                          const isIncome = isIncomeTx(t);
+                          return (
+                            <tr key={t.id} className="hover:bg-slate-900/50">
+                              <td className="p-3 font-mono text-slate-300 whitespace-nowrap">{t.date}</td>
+                              <td className="p-3 font-semibold text-white">{t.category}</td>
+                              <td className="p-3 text-slate-300">
+                                {t.projectName ? <span className="font-bold text-amber-400 mr-1.5">[{t.projectName}]</span> : null}
+                                <span>{t.notes || '-'}</span>
+                              </td>
+                              <td className="p-3 text-slate-400 whitespace-nowrap">{t.account}</td>
+                              <td className={`p-3 text-right font-mono font-bold whitespace-nowrap ${isIncome ? 'text-emerald-400' : 'text-rose-400'}`}>
+                                {isIncome ? '+' : '-'}{formatIDR(t.amount)}
+                              </td>
+                            </tr>
+                          );
+                        })
+                      )}
+                    </tbody>
+                  </table>
                 </div>
               </div>
             </div>
@@ -2242,7 +2298,7 @@ export const FinanceModule: React.FC = () => {
       {/* Cash Flow Print Modal */}
       {isPrintModalOpen && (
         <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white text-slate-900 rounded-2xl w-full max-w-3xl shadow-2xl p-8 space-y-6 printable-area">
+          <div className="bg-white text-slate-900 rounded-2xl w-full max-w-4xl shadow-2xl p-8 space-y-6 printable-area">
             <div className="border-b-2 border-slate-900 pb-4 flex items-center justify-between">
               <div>
                 <h1 className="text-xl font-black text-slate-900 tracking-tight uppercase">SAVZ CLOTHING & APPAREL</h1>
@@ -2252,39 +2308,62 @@ export const FinanceModule: React.FC = () => {
                 <span className="text-xs font-mono font-bold bg-slate-100 text-slate-800 px-2.5 py-1 rounded border border-slate-300">
                   LAPORAN ARUS KAS
                 </span>
-                <p className="text-[10px] text-slate-500 mt-1">Tanggal: {new Date().toLocaleDateString('id-ID')}</p>
+                <p className="text-[10px] text-slate-500 mt-1">Dicetak: {new Date().toLocaleDateString('id-ID')}</p>
               </div>
             </div>
 
             <div className="space-y-4">
               <div className="text-center bg-slate-50 p-3 rounded-lg border border-slate-200">
                 <h2 className="text-base font-black text-slate-900 uppercase">LAPORAN ARUS KAS (CASH FLOW STATEMENT)</h2>
-                <p className="text-xs text-slate-600">Pencatatan Seluruh Mutasi Kas Terkini</p>
+                <p className="text-xs text-slate-600">
+                  Periode: {
+                    periodType === 'today' ? 'Hari Ini' :
+                    periodType === 'this_month' ? 'Bulan Ini' :
+                    periodType === 'last_month' ? 'Bulan Lalu' :
+                    periodType === 'this_year' ? 'Tahun Ini' :
+                    periodType === 'custom' ? `Kustom (${startDate} s.d ${endDate})` : 'Semua Periode'
+                  }
+                </p>
               </div>
 
               <table className="w-full text-xs text-left border border-slate-200">
-                <thead className="bg-slate-100 font-bold border-b border-slate-200">
+                <thead className="bg-slate-100 font-bold border-b border-slate-200 text-slate-800">
                   <tr>
-                    <th className="p-2">Tanggal</th>
-                    <th className="p-2">Kategori</th>
-                    <th className="p-2">Rekening</th>
-                    <th className="p-2 text-right">Nominal</th>
+                    <th className="p-2 border-r border-slate-200 w-8 text-center">No</th>
+                    <th className="p-2 border-r border-slate-200 w-24">Tanggal</th>
+                    <th className="p-2 border-r border-slate-200 w-36">Kategori</th>
+                    <th className="p-2 border-r border-slate-200">Catatan / Keterangan</th>
+                    <th className="p-2 border-r border-slate-200 w-28">Rekening</th>
+                    <th className="p-2 text-right w-32">Nominal</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {financeTransactions.map(t => {
-                    const isIncome = isIncomeTx(t);
-                    return (
-                      <tr key={t.id} className="border-b border-slate-100">
-                        <td className="p-2">{t.date}</td>
-                        <td className="p-2 font-bold">{t.category}</td>
-                        <td className="p-2">{t.account}</td>
-                        <td className={`p-2 text-right font-mono font-bold ${isIncome ? 'text-emerald-700' : 'text-rose-700'}`}>
-                          {isIncome ? '+' : '-'}{formatIDR(t.amount)}
-                        </td>
-                      </tr>
-                    );
-                  })}
+                  {financeTransactions.filter(t => isDateInPeriod(t.date)).length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="p-4 text-center text-slate-500 italic">
+                        Tidak ada transaksi pada periode terpilih.
+                      </td>
+                    </tr>
+                  ) : (
+                    financeTransactions.filter(t => isDateInPeriod(t.date)).map((t, idx) => {
+                      const isIncome = isIncomeTx(t);
+                      return (
+                        <tr key={t.id} className="border-b border-slate-100 hover:bg-slate-50">
+                          <td className="p-2 border-r border-slate-100 text-center font-mono text-[11px] text-slate-500">{idx + 1}</td>
+                          <td className="p-2 border-r border-slate-100 font-mono text-[11px] text-slate-700 whitespace-nowrap">{t.date}</td>
+                          <td className="p-2 border-r border-slate-100 font-bold text-slate-900">{t.category}</td>
+                          <td className="p-2 border-r border-slate-100 text-slate-800 leading-snug">
+                            {t.projectName ? <span className="font-bold text-slate-950 mr-1">[{t.projectName}]</span> : null}
+                            <span>{t.notes || '-'}</span>
+                          </td>
+                          <td className="p-2 border-r border-slate-100 text-slate-700 whitespace-nowrap">{t.account}</td>
+                          <td className={`p-2 text-right font-mono font-bold whitespace-nowrap ${isIncome ? 'text-emerald-700' : 'text-rose-700'}`}>
+                            {isIncome ? '+' : '-'}{formatIDR(t.amount)}
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
                 </tbody>
               </table>
             </div>
