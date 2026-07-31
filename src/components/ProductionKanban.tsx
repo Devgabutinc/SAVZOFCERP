@@ -32,6 +32,7 @@ import { ProjectClosingModal } from './ProjectClosingModal';
 import { MasterWorkflowModal } from './MasterWorkflowModal';
 import { ImageZoomModal, ImageZoomItem } from './ImageZoomModal';
 import { sendClientProgressWA, getFonnteSettings } from '../utils/fonnte';
+import { compressBase64Image } from '../utils/imageCompressor';
 
 export const ProductionKanban: React.FC = () => {
   const { 
@@ -261,6 +262,42 @@ export const ProductionKanban: React.FC = () => {
       stageDeadlines: tempStageDeadlines
     });
     setScheduleEditingProject(null);
+  };
+
+  // Direct photo upload handler for card in Kanban
+  const handleCardPhotoUpload = async (proj: Project, file: File) => {
+    const reader = new FileReader();
+    reader.onload = async (e) => {
+      if (e.target?.result) {
+        const compressed = await compressBase64Image(e.target.result as string, 1000, 1000, 0.7);
+        const existingPhotos = proj.photoUrls || [];
+        const updatedPhotos = [compressed, ...existingPhotos];
+        const stageObj = kanbanStages.find(s => s.id === proj.kanbanStageId);
+        const stageName = stageObj?.name || 'Proses Produksi';
+
+        const newLog = {
+          id: `log-${Date.now()}`,
+          timestamp: new Date().toISOString(),
+          title: `Upload Foto QC: ${stageName}`,
+          status: 'IN_PRODUCTION',
+          locationOrDept: stageName,
+          message: `Foto bukti pengerjaan / QC untuk stage ${stageName} telah diunggah dari Kanban.`,
+          createdBy: userRole || 'Operator Workstation',
+          trackingNo: proj.projectNo || proj.quotationNo,
+          photoUrls: [compressed]
+        };
+
+        const updatedLogs = [newLog, ...(proj.progressLogs || [])];
+
+        updateProject(proj.id, {
+          photoUrls: updatedPhotos,
+          progressLogs: updatedLogs
+        });
+
+        alert(`Foto QC berhasil diunggah untuk pesanan ${proj.projectName}!`);
+      }
+    };
+    reader.readAsDataURL(file);
   };
 
   // Sub-deadline status calculator for card badges
@@ -621,16 +658,31 @@ export const ProductionKanban: React.FC = () => {
                               </div>
                             )}
 
-                            {/* Quick Link to Public Customer Tracking & QC Photos */}
-                            <a
-                              href={`?track=${encodeURIComponent(proj.projectNo || proj.quotationNo || proj.id)}`}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="w-full py-1.5 px-2 bg-slate-900 hover:bg-slate-800 text-amber-400 hover:text-amber-300 border border-slate-800 hover:border-slate-700 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors"
-                            >
-                              <Camera className="w-3.5 h-3.5 text-amber-400" />
-                              <span>🔗 Portal Tracking & Bukti QC</span>
-                            </a>
+                            {/* Quick Link & Photo Upload for Public Customer Tracking & QC Photos */}
+                            <div className="flex items-center gap-1.5">
+                              <label className="flex-1 py-1.5 px-2 bg-slate-900 hover:bg-slate-800 text-amber-400 hover:text-amber-300 border border-slate-800 hover:border-slate-700 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer" title="Upload Foto QC / Bukti Produksi untuk Customer">
+                                <Camera className="w-3.5 h-3.5 text-amber-400" />
+                                <span>+ Upload Foto QC</span>
+                                <input
+                                  type="file"
+                                  accept="image/*"
+                                  className="hidden"
+                                  onChange={(e) => {
+                                    const file = e.target.files?.[0];
+                                    if (file) handleCardPhotoUpload(proj, file);
+                                  }}
+                                />
+                              </label>
+                              <a
+                                href={`?track=${encodeURIComponent(proj.projectNo || proj.quotationNo || proj.id)}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="py-1.5 px-2 bg-slate-900 hover:bg-slate-800 text-slate-300 hover:text-white border border-slate-800 hover:border-slate-700 rounded-lg text-xs font-semibold flex items-center justify-center gap-1 transition-colors shrink-0"
+                                title="Buka Portal Tracking Public"
+                              >
+                                <ExternalLink className="w-3.5 h-3.5 text-amber-400" />
+                              </a>
+                            </div>
 
                             {/* Closing & Material Quick Action (Admin Only) */}
                             {isAdmin && (

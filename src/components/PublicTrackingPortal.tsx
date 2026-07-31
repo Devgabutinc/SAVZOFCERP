@@ -221,21 +221,32 @@ export const PublicTrackingPortal: React.FC<PublicTrackingPortalProps> = ({
           const rawLogs = selectedProject.progressLogs || [];
           const projectCode = selectedProject.projectNo || selectedProject.quotationNo;
 
-          // If rawLogs is empty, construct milestone history based on kanbanStages up to selectedProject.kanbanStageId
+          // Guarantee non-empty stages list even if Firestore state is loading
+          const effectiveStages = (kanbanStages && kanbanStages.length > 0) ? kanbanStages : [
+            { id: 'stage-backlog', name: '1. Backlog / Order' },
+            { id: 'stage-material', name: '2. Material Purchase' },
+            { id: 'stage-potong', name: '3. Potong' },
+            { id: 'stage-bordir', name: '4. Bordir' },
+            { id: 'stage-jahit', name: '5. Jahit' },
+            { id: 'stage-qc', name: '6. Finishing / QC' },
+            { id: 'stage-done', name: '7. Delivery / Kirim' },
+          ];
+
+          // If rawLogs is empty, construct milestone history based on effectiveStages up to selectedProject.kanbanStageId
           let logs: ProgressLog[] = [...rawLogs];
           if (logs.length === 0) {
-            const currentStageIdx = kanbanStages.findIndex(s => s.id === selectedProject.kanbanStageId);
+            const currentStageIdx = effectiveStages.findIndex(s => s.id === selectedProject.kanbanStageId);
             const maxIdx = currentStageIdx >= 0 ? currentStageIdx : 0;
             const fallbackLogs: ProgressLog[] = [];
 
             for (let i = maxIdx; i >= 0; i--) {
-              const stg = kanbanStages[i];
+              const stg = effectiveStages[i];
               if (stg) {
                 fallbackLogs.push({
                   id: `synth-log-${stg.id}`,
-                  timestamp: selectedProject.date || new Date().toISOString(),
+                  timestamp: selectedProject.updatedAt || selectedProject.date || new Date().toISOString(),
                   title: `Tahap: ${stg.name}`,
-                  status: i === kanbanStages.length - 1 ? 'DELIVERED' : 'IN_PRODUCTION',
+                  status: i === effectiveStages.length - 1 ? 'DELIVERED' : 'IN_PRODUCTION',
                   locationOrDept: stg.name,
                   message: `Pesanan telah memasuki tahapan ${stg.name}.`,
                   createdBy: 'Sistem QC Production',
@@ -262,10 +273,10 @@ export const PublicTrackingPortal: React.FC<PublicTrackingPortalProps> = ({
           }));
 
           const photosFromAttachments = (selectedProject.attachments || [])
-            .filter(att => att.fileUrl && (att.fileUrl.startsWith('data:image') || att.fileType?.includes('image') || att.fileName?.match(/\.(jpg|jpeg|png|webp|gif)$/i)))
+            .filter(att => att.fileUrl && att.fileUrl.trim() !== '')
             .map(att => ({
               url: att.fileUrl,
-              title: `Desain & Artwork: ${att.fileName}`,
+              title: `Desain & Artwork: ${att.fileName || 'Dokumen Artwork'}`,
               timestamp: selectedProject.date || new Date().toISOString(),
               dept: 'Desain & Artwork'
             }));

@@ -49,6 +49,7 @@ import {
   openWhatsAppFallback,
   formatClientProgressWAMessage
 } from '../utils/fonnte';
+import { compressBase64Image } from '../utils/imageCompressor';
 
 interface FollowUpRecord {
   lastFollowUpAt?: string;
@@ -378,11 +379,29 @@ export const ProgressUpdateModule: React.FC = () => {
       }
     }));
 
-    // If photos were attached during QC/followup update, attach to project photoUrls for QC proof gallery
-    if (proj && photosToSave.length > 0) {
+    // If project exists, attach photoUrls & progressLogs
+    if (proj) {
       const existingPhotos = proj.photoUrls || [];
-      const updatedPhotos = Array.from(new Set([...existingPhotos, ...photosToSave]));
-      updateProject(proj.id, { photoUrls: updatedPhotos });
+      const updatedPhotos = Array.from(new Set([...photosToSave, ...existingPhotos]));
+
+      const newLog: ProgressLog = {
+        id: `log-${Date.now()}`,
+        timestamp: nowIso,
+        title: `Update QC & Progress: ${stageName}`,
+        status: 'IN_PRODUCTION',
+        locationOrDept: stageName,
+        message: note?.trim() || `Dokumentasi foto QC & update progress stage ${stageName} telah diunggah.`,
+        createdBy: currentUser?.name || proj.salesRep || 'Admin CS',
+        trackingNo: proj.projectNo || proj.quotationNo,
+        photoUrls: photosToSave.length > 0 ? photosToSave : undefined
+      };
+
+      const updatedLogs = [newLog, ...(proj.progressLogs || [])];
+
+      updateProject(proj.id, { 
+        photoUrls: updatedPhotos,
+        progressLogs: updatedLogs
+      });
     }
   };
 
@@ -425,11 +444,17 @@ export const ProgressUpdateModule: React.FC = () => {
       }
     }));
 
-    if (res.success) {
-      handleManualMarkFollowUp(proj.id, finalNote, photosToSave);
+    // Always save progress log & QC photos to project portal
+    handleManualMarkFollowUp(proj.id, finalNote, photosToSave);
 
+    if (res.success) {
       if (selectedProjectForModal?.id === proj.id) {
         setTimeout(() => closeProjectModal(), 1200);
+      }
+    } else {
+      alert(`Catatan & ${photosToSave.length} Foto QC tersimpan ke Portal Tracking. (${res.message})`);
+      if (selectedProjectForModal?.id === proj.id) {
+        closeProjectModal();
       }
     }
   };
@@ -1492,9 +1517,10 @@ export const ProgressUpdateModule: React.FC = () => {
                           const file = e.target.files?.[0];
                           if (file) {
                             const reader = new FileReader();
-                            reader.onload = (uploadEvt) => {
+                            reader.onload = async (uploadEvt) => {
                               if (uploadEvt.target?.result) {
-                                setModalAttachedPhotos(prev => [...prev, uploadEvt.target!.result as string]);
+                                const compressed = await compressBase64Image(uploadEvt.target.result as string, 1000, 1000, 0.7);
+                                setModalAttachedPhotos(prev => [...prev, compressed]);
                               }
                             };
                             reader.readAsDataURL(file);
@@ -1587,12 +1613,13 @@ export const ProgressUpdateModule: React.FC = () => {
 
                   <button
                     onClick={() => {
-                      handleManualMarkFollowUp(proj.id, modalNote || 'Follow-up Manual / Telepon');
+                      handleManualMarkFollowUp(proj.id, modalNote || 'Update Foto QC & Progress');
                       closeProjectModal();
                     }}
-                    className="py-2 px-3 bg-slate-800 hover:bg-slate-700 text-slate-400 font-bold rounded-xl text-xs"
+                    className="flex-1 py-2 px-3 bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 font-bold rounded-xl text-xs flex items-center justify-center gap-1"
                   >
-                    Tandai Selesai Manual
+                    <Save className="w-3.5 h-3.5" />
+                    <span>Simpan Foto QC & Portal</span>
                   </button>
                 </div>
 
