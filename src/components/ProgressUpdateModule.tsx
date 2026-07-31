@@ -59,7 +59,7 @@ interface FollowUpRecord {
 }
 
 export const ProgressUpdateModule: React.FC = () => {
-  const { projects, kanbanStages, spks, vendors, updateProject, updateVendor } = useERP();
+  const { projects, kanbanStages, spks, vendors, updateProject, updateVendor, userRole } = useERP();
 
   const [activeTab, setActiveTab] = useState<'client_progress' | 'vendor_spk'>('client_progress');
   const [viewMode, setViewMode] = useState<'table' | 'cards'>('table');
@@ -391,7 +391,7 @@ export const ProgressUpdateModule: React.FC = () => {
         status: 'IN_PRODUCTION',
         locationOrDept: stageName,
         message: note?.trim() || `Dokumentasi foto QC & update progress stage ${stageName} telah diunggah.`,
-        createdBy: currentUser?.name || proj.salesRep || 'Admin CS',
+        createdBy: userRole || proj.salesRep || 'Admin CS',
         trackingNo: proj.projectNo || proj.quotationNo,
         photoUrls: photosToSave.length > 0 ? photosToSave : undefined
       };
@@ -1573,6 +1573,49 @@ export const ProgressUpdateModule: React.FC = () => {
                       ))}
                     </div>
                   )}
+
+                  {/* Existing QC Photos in Project */}
+                  {selectedProjectForModal && (() => {
+                    const existingProjectPhotos = Array.from(new Set([
+                      ...(selectedProjectForModal.photoUrls || []),
+                      ...((selectedProjectForModal.progressLogs || []).flatMap(l => l.photoUrls || []))
+                    ]));
+
+                    if (existingProjectPhotos.length === 0) return null;
+
+                    return (
+                      <div className="pt-2 border-t border-slate-800/80 space-y-1.5">
+                        <div className="text-[10.5px] font-bold text-slate-400 flex items-center justify-between">
+                          <span>Foto QC Terpasang Di Order Ini ({existingProjectPhotos.length}):</span>
+                          <span className="text-[9.5px] text-rose-400 font-normal">Klik 🗑️ untuk hapus foto dummy</span>
+                        </div>
+                        <div className="flex items-center gap-2 overflow-x-auto pb-1">
+                          {existingProjectPhotos.map((url, idx) => (
+                            <div key={idx} className="relative group shrink-0 w-14 h-14 rounded-xl overflow-hidden border border-slate-700 bg-slate-900">
+                              <img src={url} alt="QC Existing" className="w-full h-full object-cover" />
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (window.confirm('Hapus foto QC ini dari database order?')) {
+                                    const newPhotoUrls = (selectedProjectForModal.photoUrls || []).filter(u => u !== url);
+                                    const newLogs = (selectedProjectForModal.progressLogs || []).map(l => ({
+                                      ...l,
+                                      photoUrls: (l.photoUrls || []).filter(u => u !== url)
+                                    }));
+                                    updateProject(selectedProjectForModal.id, { photoUrls: newPhotoUrls, progressLogs: newLogs });
+                                  }
+                                }}
+                                className="absolute inset-0 bg-rose-950/80 text-rose-300 opacity-90 sm:opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity"
+                                title="Hapus Foto Terpasang"
+                              >
+                                <Trash2 className="w-4 h-4 text-rose-400" />
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })()}
                 </div>
 
                 {/* Live Message Preview */}

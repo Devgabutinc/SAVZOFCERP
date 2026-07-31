@@ -31,6 +31,7 @@ import {
 import { ProjectClosingModal } from './ProjectClosingModal';
 import { MasterWorkflowModal } from './MasterWorkflowModal';
 import { ImageZoomModal, ImageZoomItem } from './ImageZoomModal';
+import { ProjectPhotoManagerModal } from './ProjectPhotoManagerModal';
 import { sendClientProgressWA, getFonnteSettings } from '../utils/fonnte';
 import { compressBase64Image } from '../utils/imageCompressor';
 
@@ -55,6 +56,7 @@ export const ProductionKanban: React.FC = () => {
   const [newStageName, setNewStageName] = useState('');
   const [newStageColor, setNewStageColor] = useState('bg-slate-100 text-slate-800 border-slate-300');
   const [closingProjectId, setClosingProjectId] = useState<string | null>(null);
+  const [photoManagerProjectId, setPhotoManagerProjectId] = useState<string | null>(null);
   const [adminVendorFilter, setAdminVendorFilter] = useState<string>('all');
   const [activeTab, setActiveTab] = useState<'kanban' | 'master_schedule'>('kanban');
   const [bomLockAlertProject, setBomLockAlertProject] = useState<Project | null>(null);
@@ -659,30 +661,102 @@ export const ProductionKanban: React.FC = () => {
                             )}
 
                             {/* Quick Link & Photo Upload for Public Customer Tracking & QC Photos */}
-                            <div className="flex items-center gap-1.5">
-                              <label className="flex-1 py-1.5 px-2 bg-slate-900 hover:bg-slate-800 text-amber-400 hover:text-amber-300 border border-slate-800 hover:border-slate-700 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer" title="Upload Foto QC / Bukti Produksi untuk Customer">
-                                <Camera className="w-3.5 h-3.5 text-amber-400" />
-                                <span>+ Upload Foto QC</span>
-                                <input
-                                  type="file"
-                                  accept="image/*"
-                                  className="hidden"
-                                  onChange={(e) => {
-                                    const file = e.target.files?.[0];
-                                    if (file) handleCardPhotoUpload(proj, file);
-                                  }}
-                                />
-                              </label>
-                              <a
-                                href={`?track=${encodeURIComponent(proj.projectNo || proj.quotationNo || proj.id)}`}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="py-1.5 px-2 bg-slate-900 hover:bg-slate-800 text-slate-300 hover:text-white border border-slate-800 hover:border-slate-700 rounded-lg text-xs font-semibold flex items-center justify-center gap-1 transition-colors shrink-0"
-                                title="Buka Portal Tracking Public"
-                              >
-                                <ExternalLink className="w-3.5 h-3.5 text-amber-400" />
-                              </a>
-                            </div>
+                            {(() => {
+                              const qcPhotos = Array.from(new Set([
+                                ...(proj.photoUrls || []),
+                                ...((proj.progressLogs || []).flatMap(l => l.photoUrls || []))
+                              ]));
+
+                              return (
+                                <div className="space-y-1.5 pt-1 border-t border-slate-800/60">
+                                  {qcPhotos.length > 0 && (
+                                    <div className="space-y-1">
+                                      <div className="text-[10px] text-slate-400 flex items-center justify-between">
+                                        <span className="flex items-center gap-1 font-semibold text-amber-400">
+                                          <Camera className="w-3 h-3" /> Foto QC ({qcPhotos.length})
+                                        </span>
+                                        <button
+                                          type="button"
+                                          onClick={() => setPhotoManagerProjectId(proj.id)}
+                                          className="text-[9.5px] font-bold text-amber-300 hover:text-amber-200 underline"
+                                        >
+                                          Kelola / Hapus
+                                        </button>
+                                      </div>
+                                      <div className="flex gap-1.5 overflow-x-auto pb-1">
+                                        {qcPhotos.slice(0, 4).map((imgUrl, pIdx) => (
+                                          <div key={pIdx} className="group/qc relative shrink-0 w-11 h-11 rounded-lg overflow-hidden border border-slate-800 bg-slate-900">
+                                            <img src={imgUrl} alt="QC" className="w-full h-full object-cover" />
+                                            <button
+                                              type="button"
+                                              onClick={(e) => {
+                                                e.stopPropagation();
+                                                if (window.confirm('Hapus foto QC ini?')) {
+                                                  const newUrls = (proj.photoUrls || []).filter(u => u !== imgUrl);
+                                                  const newLogs = (proj.progressLogs || []).map(l => ({
+                                                    ...l,
+                                                    photoUrls: (l.photoUrls || []).filter(u => u !== imgUrl)
+                                                  }));
+                                                  updateProject(proj.id, { photoUrls: newUrls, progressLogs: newLogs });
+                                                }
+                                              }}
+                                              className="absolute inset-0 bg-rose-950/80 text-rose-300 opacity-0 group-hover/qc:opacity-100 flex items-center justify-center transition-opacity"
+                                              title="Hapus Foto"
+                                            >
+                                              <Trash2 className="w-3.5 h-3.5" />
+                                            </button>
+                                          </div>
+                                        ))}
+                                        {qcPhotos.length > 4 && (
+                                          <button
+                                            type="button"
+                                            onClick={() => setPhotoManagerProjectId(proj.id)}
+                                            className="shrink-0 w-11 h-11 rounded-lg border border-slate-800 bg-slate-900 text-amber-400 text-[10px] font-bold flex items-center justify-center"
+                                          >
+                                            +{qcPhotos.length - 4}
+                                          </button>
+                                        )}
+                                      </div>
+                                    </div>
+                                  )}
+
+                                  <div className="flex items-center gap-1.5">
+                                    <label className="flex-1 py-1.5 px-2 bg-slate-900 hover:bg-slate-800 text-amber-400 hover:text-amber-300 border border-slate-800 hover:border-slate-700 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer" title="Upload Foto QC / Bukti Produksi untuk Customer">
+                                      <Camera className="w-3.5 h-3.5 text-amber-400" />
+                                      <span>+ Upload Foto QC</span>
+                                      <input
+                                        type="file"
+                                        accept="image/*"
+                                        className="hidden"
+                                        onChange={(e) => {
+                                          const file = e.target.files?.[0];
+                                          if (file) handleCardPhotoUpload(proj, file);
+                                        }}
+                                      />
+                                    </label>
+
+                                    <button
+                                      type="button"
+                                      onClick={() => setPhotoManagerProjectId(proj.id)}
+                                      className="py-1.5 px-2 bg-slate-900 hover:bg-slate-800 text-amber-300 hover:text-amber-200 border border-slate-800 rounded-lg text-xs font-semibold flex items-center gap-1 transition-colors shrink-0"
+                                      title="Kelola & Hapus Foto QC"
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5 text-rose-400" />
+                                    </button>
+
+                                    <a
+                                      href={`?track=${encodeURIComponent(proj.projectNo || proj.quotationNo || proj.id)}`}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="py-1.5 px-2 bg-slate-900 hover:bg-slate-800 text-slate-300 hover:text-white border border-slate-800 hover:border-slate-700 rounded-lg text-xs font-semibold flex items-center justify-center gap-1 transition-colors shrink-0"
+                                      title="Buka Portal Tracking Public"
+                                    >
+                                      <ExternalLink className="w-3.5 h-3.5 text-amber-400" />
+                                    </a>
+                                  </div>
+                                </div>
+                              );
+                            })()}
 
                             {/* Closing & Material Quick Action (Admin Only) */}
                             {isAdmin && (
@@ -1092,6 +1166,14 @@ export const ProductionKanban: React.FC = () => {
           initialIndex={zoomIndex}
           isOpen={!!zoomImages}
           onClose={() => setZoomImages(null)}
+        />
+      )}
+
+      {/* Project Photo Manager Modal */}
+      {photoManagerProjectId && (
+        <ProjectPhotoManagerModal
+          projectId={photoManagerProjectId}
+          onClose={() => setPhotoManagerProjectId(null)}
         />
       )}
 
