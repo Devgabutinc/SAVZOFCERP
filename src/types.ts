@@ -52,11 +52,26 @@ export interface QuotationItem {
   notes?: string;
 }
 
+export interface ProgressLog {
+  id: string;
+  timestamp: string; // ISO string e.g. 2026-07-31T16:01:00Z
+  title: string;     // e.g. "Terkirim", "Sedang Diantar", "Telah Tiba", "Proses Sablon"
+  status?: string;    // e.g. "DELIVERED", "IN_PRODUCTION", "ON_THE_WAY"
+  locationOrDept?: string; // e.g. "Workshop Bandung - Dept Potong" or "J&T Express"
+  message: string;   // Description e.g. "Pesanan lolos QC & diserahkan ke kurir"
+  createdBy?: string;
+  courierName?: string;
+  trackingNo?: string;
+  photoUrls?: string[]; // QC / Production Proof Images
+  qcApproved?: boolean;
+}
+
 export interface Project {
   id: string;
   projectName: string; // Primary Identity! e.g. "PT Astra - Wearpack Mekanik"
   quotationNo: string; // QUO/2026/07/001
   salesOrderNo?: string; // SO/2026/07/001
+  projectNo?: string; // PRJ/2026/07/001
   date: string;
   customerId: string;
   customerName: string;
@@ -70,6 +85,11 @@ export interface Project {
   status: OrderStatus;
   items: QuotationItem[];
   attachments: DesignAttachment[];
+  
+  // Progress Timeline History (Cek Resi / J&T Style)
+  progressLogs?: ProgressLog[];
+  trackingNo?: string;
+  courierName?: string;
   
   // Pricing & Finance Summary
   totalSellingPrice: number;

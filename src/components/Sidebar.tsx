@@ -14,6 +14,7 @@ import {
   TrendingUp, 
   Users, 
   Truck,
+  ExternalLink,
   X
 } from 'lucide-react';
 import { useERP } from '../context/ERPContext';
@@ -27,6 +28,7 @@ export type ActiveTab =
   | 'spk' 
   | 'kanban' 
   | 'progress-update'
+  | 'tracking-portal'
   | 'bom-purchasing' 
   | 'inventory' 
   | 'finance' 
@@ -58,6 +60,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     { id: 'spk', label: 'SPK (Surat Kerja Vendor)', icon: ClipboardList, roles: ['Owner', 'Finance', 'Vendor', 'Karyawan Jahit', 'Karyawan Sablon', 'Karyawan Bordir'] },
     { id: 'kanban', label: 'Jadwal Produksi (Kanban)', icon: Kanban, roles: ['Owner', 'Finance', 'Vendor', 'Karyawan Jahit', 'Karyawan Sablon', 'Karyawan Bordir'] },
     { id: 'progress-update', label: 'Update Progress & WA', icon: MessageSquare, roles: ['Owner', 'Finance', 'Vendor', 'Karyawan Jahit', 'Karyawan Sablon', 'Karyawan Bordir'] },
+    { id: 'tracking-portal', label: 'Portal Tracking Customer', icon: ExternalLink, roles: ['Owner', 'Finance', 'Vendor', 'Karyawan Jahit', 'Karyawan Sablon', 'Karyawan Bordir'] },
     { id: 'bom-purchasing', label: 'BOM & Pembelian Material', icon: PackageCheck, roles: ['Owner', 'Finance'] },
     { id: 'inventory', label: 'Stok Material & Gudang', icon: Boxes, roles: ['Owner', 'Finance'] },
     { id: 'finance', label: 'Keuangan & Kas/Bank', icon: Wallet, roles: ['Owner', 'Finance'] },

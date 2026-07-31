@@ -16,6 +16,7 @@ import { HPPCalculator } from './components/HPPCalculator';
 import { CRMModule } from './components/CRMModule';
 import { VendorModule } from './components/VendorModule';
 import { ProgressUpdateModule } from './components/ProgressUpdateModule';
+import { PublicTrackingPortal } from './components/PublicTrackingPortal';
 import { GlobalSearchModal } from './components/GlobalSearchModal';
 import { MasterAccountsModal } from './components/MasterAccountsModal';
 import { SPKDirectViewerModal } from './components/SPKDirectViewerModal';
@@ -28,17 +29,31 @@ const MainLayout: React.FC = () => {
   const [isMasterAccountsOpen, setIsMasterAccountsOpen] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
+  // Check if URL has ?track= query for public customer tracking
+  const urlParams = new URLSearchParams(window.location.search);
+  const trackQuery = urlParams.get('track');
+
   const isRestrictedWorker = currentUser && ['Karyawan Jahit', 'Karyawan Sablon', 'Karyawan Bordir', 'Vendor'].includes(currentUser.role);
 
   useEffect(() => {
-    if (isRestrictedWorker && !['spk', 'kanban', 'progress-update'].includes(activeTab)) {
+    if (isRestrictedWorker && !['spk', 'kanban', 'progress-update', 'tracking-portal'].includes(activeTab)) {
       setActiveTab('spk');
     }
   }, [currentUser, activeTab, isRestrictedWorker]);
 
+  // If customer accesses via public tracking link ?track=...
+  if (trackQuery && !currentUser) {
+    return (
+      <PublicTrackingPortal 
+        initialSearchQuery={trackQuery}
+        isStandalonePublic={true}
+      />
+    );
+  }
+
   // Handle safe tab navigation
   const handleNavigate = (tab: string) => {
-    if (isRestrictedWorker && !['spk', 'kanban', 'progress-update'].includes(tab)) {
+    if (isRestrictedWorker && !['spk', 'kanban', 'progress-update', 'tracking-portal'].includes(tab)) {
       setActiveTab('spk');
       return;
     }
@@ -80,6 +95,7 @@ const MainLayout: React.FC = () => {
           {activeTab === 'spk' && <SPKModule />}
           {activeTab === 'kanban' && <ProductionKanban />}
           {activeTab === 'progress-update' && <ProgressUpdateModule />}
+          {activeTab === 'tracking-portal' && <PublicTrackingPortal initialSearchQuery={trackQuery || ''} />}
           {!isRestrictedWorker && activeTab === 'bom-purchasing' && <BOMPurchasing />}
           {!isRestrictedWorker && activeTab === 'inventory' && <InventoryModule />}
           {!isRestrictedWorker && activeTab === 'finance' && <FinanceModule />}

@@ -24,7 +24,9 @@ import {
   Settings2,
   Send,
   MessageSquare,
-  ZoomIn
+  ZoomIn,
+  Camera,
+  ExternalLink
 } from 'lucide-react';
 import { ProjectClosingModal } from './ProjectClosingModal';
 import { MasterWorkflowModal } from './MasterWorkflowModal';
@@ -618,6 +620,17 @@ export const ProductionKanban: React.FC = () => {
                                 </div>
                               </div>
                             )}
+
+                            {/* Quick Link to Public Customer Tracking & QC Photos */}
+                            <a
+                              href={`?track=${encodeURIComponent(proj.projectNo || proj.quotationNo || proj.id)}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="w-full py-1.5 px-2 bg-slate-900 hover:bg-slate-800 text-amber-400 hover:text-amber-300 border border-slate-800 hover:border-slate-700 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors"
+                            >
+                              <Camera className="w-3.5 h-3.5 text-amber-400" />
+                              <span>🔗 Portal Tracking & Bukti QC</span>
+                            </a>
 
                             {/* Closing & Material Quick Action (Admin Only) */}
                             {isAdmin && (

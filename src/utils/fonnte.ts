@@ -134,33 +134,57 @@ export const sendFonnteWA = async ({
   }
 };
 
+export interface ClientProgressWAParams {
+  projectName: string;
+  customerName: string;
+  customerPhone: string;
+  deadline?: string;
+  projectNo?: string;
+  quotationNo?: string;
+  trackingUrl?: string;
+}
+
+/**
+ * Formats client progress WhatsApp message exactly according to SAVZ.OFC standard
+ */
+export const formatClientProgressWAMessage = (
+  project: ClientProgressWAParams,
+  stageName: string,
+  customNotes?: string
+): string => {
+  const code = project.projectNo || project.quotationNo;
+  const projectCode = code ? `${project.projectName} - #${code}` : project.projectName;
+  const catatan = customNotes?.trim() || 'Masuk Antrian Produksi';
+  const trackingText = project.trackingUrl 
+    ? `\n\nPantau progres produksi di sini :\n${project.trackingUrl}` 
+    : '';
+
+  return `UPDATE PROGRESS PESANAN - SAVZ.OFC
+-------------------------------------------
+Halo Kak ${project.customerName || 'Pelanggan'} 👋
+
+Kami ingin menginformasikan update terbaru untuk produksi pesanan Anda:
+
+📌 Project: ${projectCode}
+📊 Status Saat Ini: ${stageName}
+📅 Target Selesai: ${project.deadline || 'Sesuai Jadwal'}
+📝 Catatan: ${catatan}
+
+Tim produksi kami sedang mengerjakan pesanan Anda dengan presisi tinggi & standar kualitas terbaik.
+${trackingText}
+
+Terima kasih telah mempercayakan produksi Anda di SAVZ.OFC! 🙏`;
+};
+
 /**
   * Helper to format and send progress updates to client
   */
 export const sendClientProgressWA = async (
-  project: {
-    projectName: string;
-    customerName: string;
-    customerPhone: string;
-    deadline?: string;
-  },
+  project: ClientProgressWAParams,
   stageName: string,
   customNotes?: string
 ): Promise<{ success: boolean; message: string }> => {
-  const message = 
-`*UPDATE PROGRESS PESANAN - SAVZ.OFC*
--------------------------------------------
-Halo Kak *${project.customerName || 'Pelanggan'}* 👋
-
-Kami ingin menginformasikan update terbaru untuk produksi pesanan Anda:
-
-📌 *Project:* ${project.projectName}
-📊 *Status Saat Ini:* *${stageName}*
-📅 *Target Selesai:* ${project.deadline || 'Sesuai Jadwal'}
-${customNotes ? `📝 *Catatan:* ${customNotes}\n` : ''}
-Tim produksi kami sedang mengerjakan pesanan Anda dengan presisi tinggi & standar kualitas terbaik.
-
-Terima kasih telah mempercayakan produksi Anda di *SAVZ.OFC*! 🙏`;
+  const message = formatClientProgressWAMessage(project, stageName, customNotes);
 
   const res = await sendFonnteWA({
     target: project.customerPhone,
