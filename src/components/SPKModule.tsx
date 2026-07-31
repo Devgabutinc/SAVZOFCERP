@@ -17,10 +17,13 @@ import {
   DollarSign,
   Pencil,
   Trash2,
-  Boxes
+  Boxes,
+  ZoomIn
 } from 'lucide-react';
 import { downloadSPKPDF, getSPKShareableUrl, generateSPKPDFDataUri } from '../utils/spkPdf';
 import { ProjectClosingModal } from './ProjectClosingModal';
+import { ImageZoomModal, ImageZoomItem } from './ImageZoomModal';
+import { sendVendorSPKWA, getFonnteSettings } from '../utils/fonnte';
 
 interface EditableSPKItem {
   selected: boolean;
@@ -65,6 +68,10 @@ export const SPKModule: React.FC = () => {
   const [selectedItemsState, setSelectedItemsState] = useState<EditableSPKItem[]>([]);
   const [globalRateInput, setGlobalRateInput] = useState<number>(30000);
   const [closingTarget, setClosingTarget] = useState<{ projectId: string; spkId: string } | null>(null);
+
+  // Image Zoom Modal State
+  const [zoomImages, setZoomImages] = useState<ImageZoomItem[] | null>(null);
+  const [zoomIndex, setZoomIndex] = useState<number>(0);
 
   // SPK Vendor Payment Modal State
   const [paymentModalSPK, setPaymentModalSPK] = useState<SPK | null>(null);
@@ -331,7 +338,7 @@ export const SPKModule: React.FC = () => {
         items: spkItems,
       });
     } else {
-      createSPK({
+      const created = createSPK({
         projectId: proj.id,
         projectName: proj.projectName,
         vendorId: vendor.id,
@@ -905,7 +912,7 @@ export const SPKModule: React.FC = () => {
                           target="_blank"
                           rel="noreferrer"
                           className="px-2.5 py-1 text-xs bg-emerald-600 hover:bg-emerald-500 text-white font-semibold rounded-lg inline-flex items-center gap-1 transition-colors"
-                          title="Kirim Notifikasi SPK via WhatsApp"
+                          title="Buka Link WhatsApp Web / Direct WA"
                         >
                           <MessageSquare className="w-3.5 h-3.5" />
                           <span>WA Vendor</span>
@@ -1303,20 +1310,41 @@ export const SPKModule: React.FC = () => {
                 {/* Attachments if available */}
                 {previewingSPK.attachments && previewingSPK.attachments.length > 0 && (
                   <div className="space-y-2 pt-2">
-                    <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wide">
-                      Lampiran Desain & Artwork
-                    </h3>
+                    <div className="flex items-center justify-between">
+                      <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wide">
+                        Lampiran Desain & Artwork
+                      </h3>
+                      <span className="text-[11px] text-amber-700 font-medium">🔍 Klik gambar untuk memperbesar</span>
+                    </div>
                     <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                       {previewingSPK.attachments.map((att, i) => (
-                        <div key={i} className="border border-slate-200 rounded-lg p-2 bg-slate-50 flex flex-col items-center">
+                        <div 
+                          key={i} 
+                          onClick={() => {
+                            if (att.fileUrl) {
+                              setZoomImages(previewingSPK.attachments.map(a => ({
+                                url: a.fileUrl,
+                                title: `${previewingSPK.spkNo} - ${a.fileName}`
+                              })));
+                              setZoomIndex(i);
+                            }
+                          }}
+                          className="group relative border border-slate-200 hover:border-amber-500 rounded-lg p-2 bg-slate-50 flex flex-col items-center cursor-pointer transition-all hover:shadow-md"
+                        >
                           {att.fileUrl ? (
-                            <img src={att.fileUrl} alt={att.fileName} className="h-28 object-contain rounded mb-1" />
+                            <div className="relative w-full flex justify-center">
+                              <img src={att.fileUrl} alt={att.fileName} className="h-28 object-contain rounded mb-1" />
+                              <div className="absolute inset-0 bg-slate-950/40 opacity-0 group-hover:opacity-100 rounded flex items-center justify-center transition-opacity text-white font-bold text-xs gap-1">
+                                <ZoomIn className="w-4 h-4 text-amber-400" />
+                                <span>Perbesar</span>
+                              </div>
+                            </div>
                           ) : (
                             <div className="h-28 w-full bg-slate-200 rounded flex items-center justify-center text-slate-500 text-xs">
                               Design File
                             </div>
                           )}
-                          <span className="text-[10px] text-slate-600 font-medium truncate w-full text-center">
+                          <span className="text-[10px] text-slate-600 font-medium truncate w-full text-center mt-1">
                             {att.fileName}
                           </span>
                         </div>
@@ -1505,6 +1533,16 @@ export const SPKModule: React.FC = () => {
             </form>
           </div>
         </div>
+      )}
+
+      {/* Image Detail Zoom Viewer Modal */}
+      {zoomImages && (
+        <ImageZoomModal
+          images={zoomImages}
+          initialIndex={zoomIndex}
+          isOpen={!!zoomImages}
+          onClose={() => setZoomImages(null)}
+        />
       )}
 
     </div>

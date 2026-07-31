@@ -15,6 +15,7 @@ import { FinanceModule } from './components/FinanceModule';
 import { HPPCalculator } from './components/HPPCalculator';
 import { CRMModule } from './components/CRMModule';
 import { VendorModule } from './components/VendorModule';
+import { ProgressUpdateModule } from './components/ProgressUpdateModule';
 import { GlobalSearchModal } from './components/GlobalSearchModal';
 import { MasterAccountsModal } from './components/MasterAccountsModal';
 import { SPKDirectViewerModal } from './components/SPKDirectViewerModal';
@@ -30,14 +31,14 @@ const MainLayout: React.FC = () => {
   const isRestrictedWorker = currentUser && ['Karyawan Jahit', 'Karyawan Sablon', 'Karyawan Bordir', 'Vendor'].includes(currentUser.role);
 
   useEffect(() => {
-    if (isRestrictedWorker && !['spk', 'kanban'].includes(activeTab)) {
+    if (isRestrictedWorker && !['spk', 'kanban', 'progress-update'].includes(activeTab)) {
       setActiveTab('spk');
     }
   }, [currentUser, activeTab, isRestrictedWorker]);
 
   // Handle safe tab navigation
   const handleNavigate = (tab: string) => {
-    if (isRestrictedWorker && !['spk', 'kanban'].includes(tab)) {
+    if (isRestrictedWorker && !['spk', 'kanban', 'progress-update'].includes(tab)) {
       setActiveTab('spk');
       return;
     }
@@ -78,6 +79,7 @@ const MainLayout: React.FC = () => {
           {!isRestrictedWorker && activeTab === 'invoices' && <InvoiceModule />}
           {activeTab === 'spk' && <SPKModule />}
           {activeTab === 'kanban' && <ProductionKanban />}
+          {activeTab === 'progress-update' && <ProgressUpdateModule />}
           {!isRestrictedWorker && activeTab === 'bom-purchasing' && <BOMPurchasing />}
           {!isRestrictedWorker && activeTab === 'inventory' && <InventoryModule />}
           {!isRestrictedWorker && activeTab === 'finance' && <FinanceModule />}

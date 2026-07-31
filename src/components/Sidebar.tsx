@@ -7,6 +7,7 @@ import {
   Receipt, 
   ClipboardList, 
   Kanban, 
+  MessageSquare,
   PackageCheck, 
   Boxes, 
   Wallet, 
@@ -25,6 +26,7 @@ export type ActiveTab =
   | 'invoices' 
   | 'spk' 
   | 'kanban' 
+  | 'progress-update'
   | 'bom-purchasing' 
   | 'inventory' 
   | 'finance' 
@@ -55,6 +57,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     { id: 'invoices', label: 'Invoice DP & Pelunasan', icon: Receipt, roles: ['Owner', 'Finance'] },
     { id: 'spk', label: 'SPK (Surat Kerja Vendor)', icon: ClipboardList, roles: ['Owner', 'Finance', 'Vendor', 'Karyawan Jahit', 'Karyawan Sablon', 'Karyawan Bordir'] },
     { id: 'kanban', label: 'Jadwal Produksi (Kanban)', icon: Kanban, roles: ['Owner', 'Finance', 'Vendor', 'Karyawan Jahit', 'Karyawan Sablon', 'Karyawan Bordir'] },
+    { id: 'progress-update', label: 'Update Progress & WA', icon: MessageSquare, roles: ['Owner', 'Finance', 'Vendor', 'Karyawan Jahit', 'Karyawan Sablon', 'Karyawan Bordir'] },
     { id: 'bom-purchasing', label: 'BOM & Pembelian Material', icon: PackageCheck, roles: ['Owner', 'Finance'] },
     { id: 'inventory', label: 'Stok Material & Gudang', icon: Boxes, roles: ['Owner', 'Finance'] },
     { id: 'finance', label: 'Keuangan & Kas/Bank', icon: Wallet, roles: ['Owner', 'Finance'] },

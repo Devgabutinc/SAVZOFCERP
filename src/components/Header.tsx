@@ -4,7 +4,8 @@ import {
   Search, 
   Users, 
   LogOut, 
-  Menu
+  Menu,
+  MessageSquare
 } from 'lucide-react';
 import { UserRole } from '../types';
 

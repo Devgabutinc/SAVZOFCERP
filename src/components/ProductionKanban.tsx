@@ -21,10 +21,15 @@ import {
   CheckCircle2,
   Filter,
   ListOrdered,
-  Settings2
+  Settings2,
+  Send,
+  MessageSquare,
+  ZoomIn
 } from 'lucide-react';
 import { ProjectClosingModal } from './ProjectClosingModal';
 import { MasterWorkflowModal } from './MasterWorkflowModal';
+import { ImageZoomModal, ImageZoomItem } from './ImageZoomModal';
+import { sendClientProgressWA, getFonnteSettings } from '../utils/fonnte';
 
 export const ProductionKanban: React.FC = () => {
   const { 
@@ -50,6 +55,10 @@ export const ProductionKanban: React.FC = () => {
   const [adminVendorFilter, setAdminVendorFilter] = useState<string>('all');
   const [activeTab, setActiveTab] = useState<'kanban' | 'master_schedule'>('kanban');
   const [bomLockAlertProject, setBomLockAlertProject] = useState<Project | null>(null);
+
+  // Image Zoom Modal State
+  const [zoomImages, setZoomImages] = useState<ImageZoomItem[] | null>(null);
+  const [zoomIndex, setZoomIndex] = useState<number>(0);
 
   // Stage Move Handler with Strict Business Flow Validation (BOM Check & Role Security)
   const handleStageMove = (projectId: string, targetStageId: string) => {
@@ -569,6 +578,47 @@ export const ProductionKanban: React.FC = () => {
                               </div>
                             </div>
 
+                            {/* Project Attachments & Desain Zoom Preview */}
+                            {proj.attachments && proj.attachments.length > 0 && (
+                              <div className="space-y-1">
+                                <div className="text-[10px] text-slate-400 flex items-center justify-between">
+                                  <span>Desain & Artwork ({proj.attachments.length})</span>
+                                  <span className="text-amber-400 font-medium text-[9px]">🔍 Perbesar</span>
+                                </div>
+                                <div className="flex gap-1.5 overflow-x-auto pb-1">
+                                  {proj.attachments.map((att, idx) => (
+                                    <button
+                                      key={idx}
+                                      type="button"
+                                      onClick={() => {
+                                        if (att.fileUrl) {
+                                          setZoomImages(proj.attachments.map(a => ({
+                                            url: a.fileUrl,
+                                            title: `${proj.projectName} - ${a.fileName}`
+                                          })));
+                                          setZoomIndex(idx);
+                                        }
+                                      }}
+                                      className="group relative border border-slate-800 hover:border-amber-500 rounded-lg overflow-hidden shrink-0 bg-slate-900 cursor-pointer"
+                                    >
+                                      {att.fileUrl ? (
+                                        <div className="relative">
+                                          <img src={att.fileUrl} alt={att.fileName} className="h-12 w-12 object-cover" />
+                                          <div className="absolute inset-0 bg-slate-950/60 opacity-0 group-hover:opacity-100 flex items-center justify-center text-white transition-opacity">
+                                            <ZoomIn className="w-3.5 h-3.5 text-amber-400" />
+                                          </div>
+                                        </div>
+                                      ) : (
+                                        <div className="h-12 w-12 flex items-center justify-center text-[9px] text-slate-500">
+                                          File
+                                        </div>
+                                      )}
+                                    </button>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+
                             {/* Closing & Material Quick Action (Admin Only) */}
                             {isAdmin && (
                               <button
@@ -968,6 +1018,16 @@ export const ProductionKanban: React.FC = () => {
             </div>
           </div>
         </div>
+      )}
+
+      {/* Image Detail Zoom Viewer Modal */}
+      {zoomImages && (
+        <ImageZoomModal
+          images={zoomImages}
+          initialIndex={zoomIndex}
+          isOpen={!!zoomImages}
+          onClose={() => setZoomImages(null)}
+        />
       )}
 
     </div>

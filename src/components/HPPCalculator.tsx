@@ -52,7 +52,11 @@ export const HPPCalculator: React.FC = () => {
   const [activeMainTab, setActiveMainTab] = useState<'project-profit' | 'laba-rugi' | 'neraca-aset' | 'evaluasi-owner' | 'arus-kas'>('project-profit');
   const [selectedStatusFilter, setSelectedStatusFilter] = useState<string>('ALL');
   const [selectedDetailProjectId, setSelectedDetailProjectId] = useState<string | null>(null);
-  const [selectedMonthFilter, setSelectedMonthFilter] = useState<string>('ALL');
+
+  // Filter Periode State
+  const [periodType, setPeriodType] = useState<'all' | 'today' | 'this_month' | 'last_month' | 'this_year' | 'custom'>('this_month');
+  const [startDate, setStartDate] = useState<string>(new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().split('T')[0]);
+  const [endDate, setEndDate] = useState<string>(new Date().toISOString().split('T')[0]);
 
   // PDF Export Printable Modal state
   const [isPrintModalOpen, setIsPrintModalOpen] = useState(false);
@@ -66,15 +70,47 @@ export const HPPCalculator: React.FC = () => {
   const [expenseAccount, setExpenseAccount] = useState<string>(bankAccounts[0]?.name || 'Bank BCA Utama');
   const [expenseNotes, setExpenseNotes] = useState('');
 
-  const reports = getAllProjectsProfitReports();
+  // Helper filter tanggal
+  const isDateInPeriod = (dateStr?: string): boolean => {
+    if (periodType === 'all' || !dateStr) return true;
+    const cleanDate = dateStr.slice(0, 10);
+    const now = new Date();
+    const todayStr = now.toISOString().split('T')[0];
+
+    if (periodType === 'today') {
+      return cleanDate === todayStr;
+    }
+    if (periodType === 'this_month') {
+      const currentMonth = now.toISOString().slice(0, 7);
+      return cleanDate.startsWith(currentMonth);
+    }
+    if (periodType === 'last_month') {
+      const lm = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+      const lmStr = lm.toISOString().slice(0, 7);
+      return cleanDate.startsWith(lmStr);
+    }
+    if (periodType === 'this_year') {
+      const currentYear = String(now.getFullYear());
+      return cleanDate.startsWith(currentYear);
+    }
+    if (periodType === 'custom') {
+      if (startDate && cleanDate < startDate) return false;
+      if (endDate && cleanDate > endDate) return false;
+      return true;
+    }
+    return true;
+  };
+
+  const rawReports = getAllProjectsProfitReports();
+  const reports = rawReports.filter(r => isDateInPeriod(r.date));
 
   // Cash Flow Calculations
   const cashInTransactions = financeTransactions.filter(
-    t => isIncomeTransaction(t, transactionCategories)
+    t => isIncomeTransaction(t, transactionCategories) && isDateInPeriod(t.date)
   );
 
   const cashOutTransactions = financeTransactions.filter(
-    t => !isIncomeTransaction(t, transactionCategories) && t.type !== 'TRANSFER'
+    t => !isIncomeTransaction(t, transactionCategories) && t.type !== 'TRANSFER' && isDateInPeriod(t.date)
   );
 
   const totalCashIn = cashInTransactions.reduce((sum, t) => sum + t.amount, 0);
@@ -95,7 +131,7 @@ export const HPPCalculator: React.FC = () => {
 
   // Non-project operational expenses
   const nonProjectExpenses = financeTransactions
-    .filter(t => !t.projectId && (t.type === 'EXPENSE_OPERATIONAL' || t.category === 'Biaya Operasional'))
+    .filter(t => !t.projectId && (t.type === 'EXPENSE_OPERATIONAL' || t.category === 'Biaya Operasional') && isDateInPeriod(t.date))
     .reduce((sum, t) => sum + t.amount, 0);
 
   const totalNetProfit = totalGrossProfit - nonProjectExpenses;
@@ -213,7 +249,7 @@ export const HPPCalculator: React.FC = () => {
             className="inline-flex items-center gap-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold px-3.5 py-2 rounded-xl transition-colors text-xs shadow-md"
           >
             <Printer className="w-4 h-4" />
-            <span>Export PDF Laporan</span>
+            <span>Export PDF Laporan (+Catatan)</span>
           </button>
 
           <button
@@ -232,6 +268,71 @@ export const HPPCalculator: React.FC = () => {
               <FileSpreadsheet className="w-4 h-4" />
               <span>Sync Google Sheets</span>
             </button>
+          )}
+        </div>
+      </div>
+
+      {/* Filter Periode Control Bar */}
+      <div className="bg-slate-900 p-4 rounded-2xl border border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-4 text-xs">
+        <div className="flex items-center gap-2 text-slate-300 font-bold">
+          <Calendar className="w-4 h-4 text-amber-400" />
+          <span>Filter Periode Laporan HPP & Profit:</span>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            onClick={() => setPeriodType('this_month')}
+            className={`px-3 py-1.5 rounded-xl font-bold transition-colors ${periodType === 'this_month' ? 'bg-amber-500 text-slate-950 shadow-md' : 'bg-slate-950 text-slate-400 hover:text-white border border-slate-800'}`}
+          >
+            Bulan Ini
+          </button>
+          <button
+            onClick={() => setPeriodType('last_month')}
+            className={`px-3 py-1.5 rounded-xl font-bold transition-colors ${periodType === 'last_month' ? 'bg-amber-500 text-slate-950 shadow-md' : 'bg-slate-950 text-slate-400 hover:text-white border border-slate-800'}`}
+          >
+            Bulan Lalu
+          </button>
+          <button
+            onClick={() => setPeriodType('today')}
+            className={`px-3 py-1.5 rounded-xl font-bold transition-colors ${periodType === 'today' ? 'bg-amber-500 text-slate-950 shadow-md' : 'bg-slate-950 text-slate-400 hover:text-white border border-slate-800'}`}
+          >
+            Hari Ini
+          </button>
+          <button
+            onClick={() => setPeriodType('this_year')}
+            className={`px-3 py-1.5 rounded-xl font-bold transition-colors ${periodType === 'this_year' ? 'bg-amber-500 text-slate-950 shadow-md' : 'bg-slate-950 text-slate-400 hover:text-white border border-slate-800'}`}
+          >
+            Tahun Ini
+          </button>
+          <button
+            onClick={() => setPeriodType('all')}
+            className={`px-3 py-1.5 rounded-xl font-bold transition-colors ${periodType === 'all' ? 'bg-amber-500 text-slate-950 shadow-md' : 'bg-slate-950 text-slate-400 hover:text-white border border-slate-800'}`}
+          >
+            Semua Data
+          </button>
+          <button
+            onClick={() => setPeriodType('custom')}
+            className={`px-3 py-1.5 rounded-xl font-bold transition-colors ${periodType === 'custom' ? 'bg-amber-500 text-slate-950 shadow-md' : 'bg-slate-950 text-slate-400 hover:text-white border border-slate-800'}`}
+          >
+            Kustom
+          </button>
+
+          {periodType === 'custom' && (
+            <div className="flex items-center gap-2 bg-slate-950 p-1.5 rounded-xl border border-slate-800">
+              <input
+                type="date"
+                value={startDate}
+                onChange={(e) => setStartDate(e.target.value)}
+                className="bg-slate-900 border border-slate-700 text-slate-200 px-2 py-1 rounded-lg text-xs"
+              />
+              <span className="text-slate-500">s.d</span>
+              <input
+                type="date"
+                value={endDate}
+                onChange={(e) => setEndDate(e.target.value)}
+                className="bg-slate-900 border border-slate-700 text-slate-200 px-2 py-1 rounded-lg text-xs"
+              />
+            </div>
           )}
         </div>
       </div>
@@ -357,6 +458,7 @@ export const HPPCalculator: React.FC = () => {
                   <tr>
                     <th className="px-4 py-3">Nama Project</th>
                     <th className="px-4 py-3">Customer</th>
+                    <th className="px-4 py-3">Catatan / Keterangan</th>
                     <th className="px-4 py-3 text-right">Harga Quotation</th>
                     <th className="px-4 py-3 text-right">BBB (Material)</th>
                     <th className="px-4 py-3 text-right">BTKL (Vendor)</th>
@@ -371,8 +473,8 @@ export const HPPCalculator: React.FC = () => {
                 <tbody className="divide-y divide-slate-800/80">
                   {filteredReports.length === 0 ? (
                     <tr>
-                      <td colSpan={11} className="px-4 py-8 text-center text-slate-500 text-xs">
-                        Belum ada data project untuk dianalisa HPP-nya.
+                      <td colSpan={12} className="px-4 py-8 text-center text-slate-500 text-xs">
+                        Belum ada data project untuk dianalisa HPP-nya pada periode terpilih.
                       </td>
                     </tr>
                   ) : (
@@ -387,6 +489,9 @@ export const HPPCalculator: React.FC = () => {
                         </td>
                         <td className="px-4 py-3 text-slate-300 truncate max-w-[140px]">
                           {report.customerName}
+                        </td>
+                        <td className="px-4 py-3 text-slate-300 max-w-[180px] truncate text-xs">
+                          {report.notes || '-'}
                         </td>
                         <td className="px-4 py-3 text-right font-medium text-white">
                           {formatIDR(report.sellingPrice)}
@@ -1299,6 +1404,7 @@ export const HPPCalculator: React.FC = () => {
                     <tr>
                       <th className="p-2">Nama Project</th>
                       <th className="p-2">Customer</th>
+                      <th className="p-2">Catatan / Keterangan</th>
                       <th className="p-2 text-right">Harga Jual</th>
                       <th className="p-2 text-right">Total HPP</th>
                       <th className="p-2 text-right">Profit Bersih</th>
@@ -1306,18 +1412,27 @@ export const HPPCalculator: React.FC = () => {
                     </tr>
                   </thead>
                   <tbody>
-                    {reports.map(r => (
-                      <tr key={r.projectId} className="border-b border-slate-100">
-                        <td className="p-2 font-bold text-slate-900">{r.projectName}</td>
-                        <td className="p-2">{r.customerName}</td>
-                        <td className="p-2 text-right">{formatIDR(r.sellingPrice)}</td>
-                        <td className="p-2 text-right text-amber-800">{formatIDR(r.totalActualHPP)}</td>
-                        <td className={`p-2 text-right font-bold ${r.actualProfit >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
-                          {formatIDR(r.actualProfit)}
+                    {reports.length === 0 ? (
+                      <tr>
+                        <td colSpan={7} className="p-4 text-center text-slate-500 italic">
+                          Tidak ada data project pada periode ini.
                         </td>
-                        <td className="p-2 text-center font-bold">{r.marginPercent}%</td>
                       </tr>
-                    ))}
+                    ) : (
+                      reports.map(r => (
+                        <tr key={r.projectId} className="border-b border-slate-100">
+                          <td className="p-2 font-bold text-slate-900">{r.projectName}</td>
+                          <td className="p-2">{r.customerName}</td>
+                          <td className="p-2 text-slate-700">{r.notes || '-'}</td>
+                          <td className="p-2 text-right">{formatIDR(r.sellingPrice)}</td>
+                          <td className="p-2 text-right text-amber-800">{formatIDR(r.totalActualHPP)}</td>
+                          <td className={`p-2 text-right font-bold ${r.actualProfit >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
+                            {formatIDR(r.actualProfit)}
+                          </td>
+                          <td className="p-2 text-center font-bold">{r.marginPercent}%</td>
+                        </tr>
+                      ))
+                    )}
                   </tbody>
                 </table>
               </div>

@@ -2,13 +2,16 @@ import React, { useEffect, useState } from 'react';
 import { useERP } from '../context/ERPContext';
 import { SPK } from '../types';
 import { generateSPKPDFDataUri, downloadSPKPDF, getSPKShareableUrl } from '../utils/spkPdf';
-import { ClipboardList, Download, ExternalLink, X, Check, FileText } from 'lucide-react';
+import { ClipboardList, Download, ExternalLink, X, Check, FileText, ZoomIn } from 'lucide-react';
+import { ImageZoomModal, ImageZoomItem } from './ImageZoomModal';
 
 export const SPKDirectViewerModal: React.FC = () => {
   const { spks } = useERP();
   const [activeSPK, setActiveSPK] = useState<SPK | null>(null);
   const [pdfUri, setPdfUri] = useState<string>('');
   const [copied, setCopied] = useState(false);
+  const [zoomImages, setZoomImages] = useState<ImageZoomItem[] | null>(null);
+  const [zoomIndex, setZoomIndex] = useState(0);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -122,11 +125,56 @@ export const SPKDirectViewerModal: React.FC = () => {
           {pdfUri ? (
             <iframe 
               src={pdfUri} 
-              className="w-full h-full min-h-[350px] sm:min-h-[500px] rounded-xl border border-slate-800"
+              className="w-full h-full min-h-[350px] sm:min-h-[450px] rounded-xl border border-slate-800"
               title={`SPK PDF ${activeSPK.spkNo}`}
             />
           ) : (
             <div className="text-center text-slate-500 text-xs">Memuat dokumen PDF SPK...</div>
+          )}
+
+          {/* Attachments & Desain Zoom Gallery */}
+          {activeSPK.attachments && activeSPK.attachments.length > 0 && (
+            <div className="w-full mt-3 p-3 bg-slate-900 border border-slate-800 rounded-xl space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-amber-400 uppercase tracking-wide">
+                  Lampiran Desain ({activeSPK.attachments.length})
+                </span>
+                <span className="text-[11px] text-slate-400">🔍 Klik thumbnail untuk zoom & download HD</span>
+              </div>
+              <div className="flex gap-2 overflow-x-auto pb-1">
+                {activeSPK.attachments.map((att, idx) => (
+                  <button
+                    key={idx}
+                    onClick={() => {
+                      if (att.fileUrl) {
+                        setZoomImages(activeSPK.attachments.map(a => ({
+                          url: a.fileUrl,
+                          title: `${activeSPK.spkNo} - ${a.fileName}`
+                        })));
+                        setZoomIndex(idx);
+                      }
+                    }}
+                    className="relative group shrink-0 border border-slate-700 hover:border-amber-500 rounded-lg p-1.5 bg-slate-950 flex flex-col items-center cursor-pointer transition-all"
+                  >
+                    {att.fileUrl ? (
+                      <div className="relative">
+                        <img src={att.fileUrl} alt={att.fileName} className="h-20 w-20 object-cover rounded" />
+                        <div className="absolute inset-0 bg-slate-950/50 opacity-0 group-hover:opacity-100 rounded flex items-center justify-center transition-opacity text-white">
+                          <ZoomIn className="w-5 h-5 text-amber-400" />
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="h-20 w-20 bg-slate-800 rounded flex items-center justify-center text-slate-400 text-[10px]">
+                        Design File
+                      </div>
+                    )}
+                    <span className="text-[9px] text-slate-300 truncate max-w-[80px] mt-1">
+                      {att.fileName}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
           )}
         </div>
 
@@ -136,6 +184,16 @@ export const SPKDirectViewerModal: React.FC = () => {
         </div>
 
       </div>
+
+      {/* Image Detail Zoom Viewer Modal */}
+      {zoomImages && (
+        <ImageZoomModal
+          images={zoomImages}
+          initialIndex={zoomIndex}
+          isOpen={!!zoomImages}
+          onClose={() => setZoomImages(null)}
+        />
+      )}
     </div>
   );
 };
