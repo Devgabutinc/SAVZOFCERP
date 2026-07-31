@@ -218,16 +218,66 @@ export const PublicTrackingPortal: React.FC<PublicTrackingPortalProps> = ({
         {/* Selected Project Display */}
         {selectedProject ? (() => {
           const { stageName, stageIndex, totalStages, progressPct } = getStageInfo(selectedProject);
-          const logs = selectedProject.progressLogs || [];
+          const rawLogs = selectedProject.progressLogs || [];
           const projectCode = selectedProject.projectNo || selectedProject.quotationNo;
 
-          // Collect all photos from logs and project attachments
-          const allPhotos = logs.flatMap(l => (l.photoUrls || []).map(url => ({
+          // If rawLogs is empty, construct milestone history based on kanbanStages up to selectedProject.kanbanStageId
+          let logs: ProgressLog[] = [...rawLogs];
+          if (logs.length === 0) {
+            const currentStageIdx = kanbanStages.findIndex(s => s.id === selectedProject.kanbanStageId);
+            const maxIdx = currentStageIdx >= 0 ? currentStageIdx : 0;
+            const fallbackLogs: ProgressLog[] = [];
+
+            for (let i = maxIdx; i >= 0; i--) {
+              const stg = kanbanStages[i];
+              if (stg) {
+                fallbackLogs.push({
+                  id: `synth-log-${stg.id}`,
+                  timestamp: selectedProject.date || new Date().toISOString(),
+                  title: `Tahap: ${stg.name}`,
+                  status: i === kanbanStages.length - 1 ? 'DELIVERED' : 'IN_PRODUCTION',
+                  locationOrDept: stg.name,
+                  message: `Pesanan telah memasuki tahapan ${stg.name}.`,
+                  createdBy: 'Sistem QC Production',
+                  trackingNo: projectCode
+                });
+              }
+            }
+            logs = fallbackLogs;
+          }
+
+          // Collect all photos from logs, project photoUrls, and design image attachments
+          const photosFromLogs = (selectedProject.progressLogs || []).flatMap(l => (l.photoUrls || []).map(url => ({
             url,
-            title: l.title,
+            title: l.title || 'Foto Progress Produksi',
             timestamp: l.timestamp,
-            dept: l.locationOrDept
+            dept: l.locationOrDept || 'QC Workstation'
           })));
+
+          const photosFromProject = (selectedProject.photoUrls || []).map(url => ({
+            url,
+            title: `Foto QC & Bukti Produksi (${stageName})`,
+            timestamp: selectedProject.updatedAt || selectedProject.date || new Date().toISOString(),
+            dept: stageName
+          }));
+
+          const photosFromAttachments = (selectedProject.attachments || [])
+            .filter(att => att.fileUrl && (att.fileUrl.startsWith('data:image') || att.fileType?.includes('image') || att.fileName?.match(/\.(jpg|jpeg|png|webp|gif)$/i)))
+            .map(att => ({
+              url: att.fileUrl,
+              title: `Desain & Artwork: ${att.fileName}`,
+              timestamp: selectedProject.date || new Date().toISOString(),
+              dept: 'Desain & Artwork'
+            }));
+
+          // Deduplicate by URL
+          const combinedPhotosMap = new Map<string, { url: string; title: string; timestamp: string; dept?: string }>();
+          [...photosFromLogs, ...photosFromProject, ...photosFromAttachments].forEach(p => {
+            if (p.url && !combinedPhotosMap.has(p.url)) {
+              combinedPhotosMap.set(p.url, p);
+            }
+          });
+          const allPhotos = Array.from(combinedPhotosMap.values());
 
           return (
             <div className="space-y-6 animate-in fade-in duration-200">

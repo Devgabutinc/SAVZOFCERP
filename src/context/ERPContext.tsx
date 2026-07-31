@@ -1156,8 +1156,32 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Kanban Workflow
   const updateProjectKanbanStage = (projectId: string, stageId: string) => {
+    const proj = projects.find(p => p.id === projectId);
+    const targetStage = kanbanStages.find(s => s.id === stageId);
+    const nowIso = new Date().toISOString();
+
+    let newLogs: ProgressLog[] | undefined = undefined;
+    if (proj && targetStage) {
+      const stageName = targetStage.name;
+      const newEntry: ProgressLog = {
+        id: `log-${Date.now()}`,
+        timestamp: nowIso,
+        title: `Tahap: ${stageName}`,
+        status: stageId === 'stage-done' ? 'DELIVERED' : 'IN_PRODUCTION',
+        locationOrDept: stageName,
+        message: `Status pengerjaan pesanan telah diperbarui ke tahap ${stageName}.`,
+        createdBy: userRole || 'Petugas Workstation',
+        trackingNo: proj.projectNo || proj.quotationNo
+      };
+      newLogs = [newEntry, ...(proj.progressLogs || [])];
+    }
+
     if (stageId === 'stage-done') {
-      updateProject(projectId, { kanbanStageId: stageId, status: 'Closed' });
+      updateProject(projectId, { 
+        kanbanStageId: stageId, 
+        status: 'Closed',
+        ...(newLogs ? { progressLogs: newLogs } : {})
+      });
       const projSPKs = spks.filter(s => s.projectId === projectId);
       projSPKs.forEach(s => {
         if (s.status !== 'Completed') {
@@ -1165,7 +1189,10 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }
       });
     } else {
-      updateProject(projectId, { kanbanStageId: stageId });
+      updateProject(projectId, { 
+        kanbanStageId: stageId,
+        ...(newLogs ? { progressLogs: newLogs } : {})
+      });
     }
   };
 
