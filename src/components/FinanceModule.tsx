@@ -464,16 +464,54 @@ export const FinanceModule: React.FC = () => {
       return;
     }
 
+    const today = new Date().toISOString().split('T')[0];
+
     if (editingBankId) {
-      await updateBankAccount(editingBankId, {
-        name: bankFormName,
-        bankName: bankFormBankName,
-        accountNumber: bankFormAccNumber,
-        holderName: bankFormHolder,
-        type: bankFormType,
-        initialBalance: bankFormInitBalance,
-        notes: bankFormNotes,
-      });
+      const oldBank = bankAccounts.find(b => b.id === editingBankId);
+      if (oldBank) {
+        const currentLiveBalance = calculateAccountBalance(oldBank.name);
+        const targetBalance = bankFormInitBalance;
+        const diff = targetBalance - currentLiveBalance;
+
+        // 1. Record adjustment transaction if balance is changed
+        if (diff !== 0) {
+          const isPositive = diff > 0;
+          const absDiff = Math.abs(diff);
+
+          addFinanceTransaction({
+            date: today,
+            type: isPositive ? 'INCOME_DP' : 'EXPENSE_OPERATIONAL',
+            category: 'Penyesuaian Saldo Kas / Bank',
+            amount: absDiff,
+            account: bankFormName,
+            notes: `Penyesuaian saldo bank ${bankFormName} (${isPositive ? 'Koreksi Tambah' : 'Koreksi Kurang'} dari ${formatIDR(currentLiveBalance)} menjadi ${formatIDR(targetBalance)})`,
+            paymentStatus: 'Lunas',
+          });
+        }
+
+        // 2. If bank account name changed, update existing transactions
+        if (oldBank.name !== bankFormName) {
+          financeTransactions.forEach(t => {
+            const updates: Partial<FinanceTransaction> = {};
+            if (t.account === oldBank.name) updates.account = bankFormName;
+            if (t.toAccount === oldBank.name) updates.toAccount = bankFormName;
+            if (Object.keys(updates).length > 0) {
+              updateFinanceTransaction(t.id, updates);
+            }
+          });
+        }
+
+        // 3. Update Bank Account document
+        await updateBankAccount(editingBankId, {
+          name: bankFormName,
+          bankName: bankFormBankName,
+          accountNumber: bankFormAccNumber,
+          holderName: bankFormHolder,
+          type: bankFormType,
+          initialBalance: oldBank.initialBalance || 0,
+          notes: bankFormNotes,
+        });
+      }
     } else {
       await addBankAccount({
         name: bankFormName,
@@ -484,6 +522,18 @@ export const FinanceModule: React.FC = () => {
         initialBalance: bankFormInitBalance,
         notes: bankFormNotes,
       });
+
+      if (bankFormInitBalance > 0) {
+        addFinanceTransaction({
+          date: today,
+          type: 'INCOME_DP',
+          category: 'Suntikan Modal / Investasi Owner',
+          amount: bankFormInitBalance,
+          account: bankFormName,
+          notes: `Saldo awal pembukaan rekening / kas ${bankFormName}`,
+          paymentStatus: 'Lunas',
+        });
+      }
     }
 
     resetBankForm();
@@ -496,7 +546,7 @@ export const FinanceModule: React.FC = () => {
     setBankFormAccNumber(bank.accountNumber || '');
     setBankFormHolder(bank.holderName || '');
     setBankFormType(bank.type);
-    setBankFormInitBalance(bank.initialBalance || 0);
+    setBankFormInitBalance(calculateAccountBalance(bank.name));
     setBankFormNotes(bank.notes || '');
   };
 
@@ -1700,13 +1750,20 @@ export const FinanceModule: React.FC = () => {
                   </div>
 
                   <div>
-                    <label className="block text-[11px] font-medium text-slate-400 mb-1">Saldo Awal Modal (Rp)</label>
+                    <label className="block text-[11px] font-medium text-slate-400 mb-1">
+                      {editingBankId ? 'Target Saldo Live / Penyesuaian (Rp) *' : 'Saldo Awal Modal (Rp)'}
+                    </label>
                     <input
                       type="number"
                       value={bankFormInitBalance}
                       onChange={(e) => setBankFormInitBalance(Number(e.target.value))}
                       className="w-full bg-slate-900 border border-slate-700 text-emerald-400 font-bold rounded-lg px-3 py-1.5 text-xs focus:outline-none focus:border-amber-500"
                     />
+                    <p className="text-[10px] text-slate-500 mt-1">
+                      {editingBankId 
+                        ? 'Ubah angka ini untuk menyesuaikan saldo live. Selisih akan otomatis dicatat di Jurnal Transaksi.'
+                        : 'Saldo awal saat pertama kali mendaftarkan rekening.'}
+                    </p>
                   </div>
                 </div>
 

@@ -321,6 +321,45 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
   }, []);
 
+  // One-time auto-correction for Bank SMBC balance if initialBalance caused doubling to 240,000
+  useEffect(() => {
+    if (bankAccounts.length === 0) return;
+
+    const smbcBank = bankAccounts.find(b => b.name.toLowerCase().includes('smbc') || b.id === 'bank-smbc-1');
+    if (!smbcBank) return;
+
+    const currentSmbcBalance = getAccountBalance(smbcBank.name);
+
+    if (smbcBank.initialBalance === 70000 && currentSmbcBalance === 240000) {
+      // 1. Reset initialBalance to 0
+      updateBankAccount(smbcBank.id, { initialBalance: 0 });
+      // 2. Add correction transaction of 100,000 so total live balance becomes 70,000
+      addFinanceTransaction({
+        date: new Date().toISOString().split('T')[0],
+        type: 'EXPENSE_OPERATIONAL',
+        category: 'Penyesuaian Saldo Kas / Bank',
+        amount: 100000,
+        account: smbcBank.name,
+        notes: 'Koreksi penyesuaian saldo Bank SMBC dari Rp 240.000 menjadi Rp 70.000',
+        paymentStatus: 'Lunas',
+      });
+    } else if (smbcBank.initialBalance === 70000 && currentSmbcBalance > 70000) {
+      const excess = currentSmbcBalance - 70000;
+      updateBankAccount(smbcBank.id, { initialBalance: 0 });
+      if (excess > 0) {
+        addFinanceTransaction({
+          date: new Date().toISOString().split('T')[0],
+          type: 'EXPENSE_OPERATIONAL',
+          category: 'Penyesuaian Saldo Kas / Bank',
+          amount: excess,
+          account: smbcBank.name,
+          notes: 'Koreksi penyesuaian saldo Bank SMBC menjadi Rp 70.000',
+          paymentStatus: 'Lunas',
+        });
+      }
+    }
+  }, [bankAccounts, financeTransactions]);
+
   // Reset & re-seed Firebase Database
   const resetFirebaseData = async () => {
     const collectionsToClear = [

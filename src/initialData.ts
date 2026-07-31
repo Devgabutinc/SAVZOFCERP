@@ -21,7 +21,8 @@ export const initialTransactionCategories: TransactionCategory[] = [
   { id: 'cat-inc-2', name: 'Pelunasan Customer', type: 'INCOME', description: 'Pelunasan Final Pesanan Project', isSystem: true },
   { id: 'cat-inc-3', name: 'Penjualan Sisa Kain / Perca', type: 'INCOME', description: 'Hasil Penjualan Sisa Bahan/Limbah Kain' },
   { id: 'cat-inc-4', name: 'Suntikan Modal / Investasi Owner', type: 'INCOME', description: 'Tambahan Kas Modal Usaha dari Owner' },
-  { id: 'cat-inc-5', name: 'Pemasukan Lain-lain', type: 'INCOME', description: 'Pendapatan Diluar Operasional Utama' },
+  { id: 'cat-inc-5', name: 'Penyesuaian Saldo Kas / Bank', type: 'INCOME', description: 'Koreksi penyesuaian saldo kas atau rekening bank', isSystem: true },
+  { id: 'cat-inc-6', name: 'Pemasukan Lain-lain', type: 'INCOME', description: 'Pendapatan Diluar Operasional Utama' },
 
   // Expense Categories
   { id: 'cat-exp-1', name: 'Pembelian Material & Kain', type: 'EXPENSE', description: 'Pembelian Kain, Aksesoris & Bahan Baku', isSystem: true },
@@ -32,7 +33,8 @@ export const initialTransactionCategories: TransactionCategory[] = [
   { id: 'cat-exp-6', name: 'Sewa Tempat & Workshop', type: 'EXPENSE', description: 'Sewa Gedung / Ruko / Workshop' },
   { id: 'cat-exp-7', name: 'Gaji Staff & Karyawan', type: 'EXPENSE', description: 'Gaji Tetap Admin, Sales, Staff Operational' },
   { id: 'cat-exp-8', name: 'Ongkir & Pengiriman Cargo', type: 'EXPENSE', description: 'Biaya Expedisi & Delivery Ke Customer', isSystem: true },
-  { id: 'cat-exp-9', name: 'Pengeluaran Lain-lain', type: 'EXPENSE', description: 'Biaya Tak Terduga Lainnya' },
+  { id: 'cat-exp-9', name: 'Penyesuaian Saldo Kas / Bank', type: 'EXPENSE', description: 'Koreksi penyesuaian saldo kas atau rekening bank', isSystem: true },
+  { id: 'cat-exp-10', name: 'Pengeluaran Lain-lain', type: 'EXPENSE', description: 'Biaya Tak Terduga Lainnya' },
 ];
 
 export const initialBankAccounts: BankAccount[] = [

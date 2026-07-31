@@ -336,6 +336,7 @@ export const isIncomeTransaction = (tx: FinanceTransaction, categories: Transact
     'Penjualan Sisa Kain / Perca', 
     'Suntikan Modal / Investasi Owner', 
     'Pemasukan Lain-lain',
+    'Penyesuaian Saldo Kas / Bank',
     'Penerimaan Piutang',
     'Pencairan Pinjaman / Utang Usaha'
   ];
