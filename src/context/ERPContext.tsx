@@ -131,6 +131,7 @@ interface ERPContextType {
 
   // BOM & Purchasing
   addBOMItem: (item: Omit<BOMItem, 'id'>) => void;
+  updateBOMItem: (id: string, updates: Partial<BOMItem>) => void;
   deleteBOMItem: (id: string) => void;
   markBOMPurchased: (id: string, actualPricePerUnit: number, supplier: string, attachmentUrl?: string, account?: string) => void;
   fulfillBOMFromStock: (id: string, customSupplier?: string) => void;
@@ -781,6 +782,10 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setDoc(doc(db, 'bomItems', id), sanitizeForFirestore(newBOM));
   };
 
+  const updateBOMItem = (id: string, updates: Partial<BOMItem>) => {
+    updateDoc(doc(db, 'bomItems', id), sanitizeForFirestore(updates));
+  };
+
   const deleteBOMItem = (id: string) => {
     deleteDoc(doc(db, 'bomItems', id));
   };
@@ -906,7 +911,8 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     if (existingIndex >= 0) {
       const item = inventory[existingIndex];
-      const newStock = type === 'IN' ? item.currentStock + qty : Math.max(0, item.currentStock - qty);
+      const rawStock = type === 'IN' ? item.currentStock + qty : Math.max(0, item.currentStock - qty);
+      const newStock = Math.round(rawStock * 100) / 100;
       let newAvgPrice = item.avgUnitPrice;
       if (type === 'IN' && newStock > 0) {
         newAvgPrice = ((item.currentStock * item.avgUnitPrice) + (qty * unitPrice)) / newStock;
@@ -920,14 +926,15 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }));
     } else {
       const id = 'inv-' + Date.now();
+      const cleanQty = Math.round(qty * 100) / 100;
       const newItem: InventoryItem = {
         id,
         materialName,
         category,
         unit,
-        currentStock: type === 'IN' ? qty : 0,
+        currentStock: type === 'IN' ? cleanQty : 0,
         avgUnitPrice: unitPrice,
-        totalStockValue: type === 'IN' ? qty * unitPrice : 0,
+        totalStockValue: type === 'IN' ? cleanQty * unitPrice : 0,
         history: [movement],
       };
       setDoc(doc(db, 'inventory', id), sanitizeForFirestore(newItem));
@@ -1383,6 +1390,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         deleteVendor,
 
         addBOMItem,
+        updateBOMItem,
         deleteBOMItem,
         markBOMPurchased,
         fulfillBOMFromStock,

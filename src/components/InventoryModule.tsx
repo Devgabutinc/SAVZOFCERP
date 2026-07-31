@@ -312,11 +312,15 @@ export const InventoryModule: React.FC = () => {
                   <label className="block text-xs text-slate-400 mb-1">Qty</label>
                   <input
                     type="number"
-                    min={1}
+                    step="0.01"
+                    min={0.01}
                     value={qty}
                     onChange={(e) => setQty(Number(e.target.value))}
-                    className="w-full bg-slate-950 border border-slate-700 text-white rounded-lg px-3 py-2 text-sm focus:outline-none"
+                    className="w-full bg-slate-950 border border-slate-700 text-amber-400 font-bold rounded-lg px-3 py-2 text-sm focus:outline-none"
                   />
+                  <p className="text-[10px] text-slate-500 mt-1">
+                    Bisa desimal (contoh: 1.5 / 1.8 Meter).
+                  </p>
                 </div>
                 <div>
                   <label className="block text-xs text-slate-400 mb-1">Satuan</label>

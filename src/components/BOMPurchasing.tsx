@@ -10,7 +10,8 @@ import {
   Boxes, 
   X,
   AlertTriangle,
-  ArrowRightLeft
+  ArrowRightLeft,
+  Pencil
 } from 'lucide-react';
 
 export const BOMPurchasing: React.FC = () => {
@@ -21,6 +22,7 @@ export const BOMPurchasing: React.FC = () => {
     bankAccounts,
     getAccountBalance,
     addBOMItem, 
+    updateBOMItem,
     deleteBOMItem, 
     markBOMPurchased,
     fulfillBOMFromStock
@@ -28,12 +30,13 @@ export const BOMPurchasing: React.FC = () => {
 
   const [selectedProjectId, setSelectedProjectId] = useState<string>('');
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [editingBOMId, setEditingBOMId] = useState<string | null>(null);
 
   // Form State
   const [selectedInventoryId, setSelectedInventoryId] = useState<string>('');
   const [materialName, setMaterialName] = useState('');
   const [category, setCategory] = useState<BOMItem['category']>('Kain');
-  const [qty, setQty] = useState<number>(100);
+  const [qty, setQty] = useState<number>(1.5);
   const [unit, setUnit] = useState('Meter');
   const [estimatedUnitPrice, setEstimatedUnitPrice] = useState<number>(35000);
   const [supplier, setSupplier] = useState('');
@@ -83,29 +86,56 @@ export const BOMPurchasing: React.FC = () => {
     }
   };
 
+  const openEditBOMModal = (bom: BOMItem) => {
+    setEditingBOMId(bom.id);
+    setMaterialName(bom.materialName);
+    setCategory(bom.category);
+    setQty(bom.qty);
+    setUnit(bom.unit);
+    setEstimatedUnitPrice(bom.estimatedUnitPrice);
+    setSupplier(bom.supplier || '');
+    setSelectedInventoryId('');
+    setIsModalOpen(true);
+  };
+
   const handleAddBOMSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const proj = projects.find(p => p.id === selectedProjectId);
-    if (!proj) {
-      alert('Pilih Project terlebih dahulu!');
-      return;
+    
+    if (editingBOMId) {
+      updateBOMItem(editingBOMId, {
+        materialName,
+        category,
+        qty,
+        unit,
+        estimatedUnitPrice,
+        actualUnitPrice: estimatedUnitPrice,
+        actualTotalCost: qty * estimatedUnitPrice,
+        supplier,
+      });
+    } else {
+      if (!proj) {
+        alert('Pilih Project terlebih dahulu!');
+        return;
+      }
+
+      addBOMItem({
+        projectId: proj.id,
+        projectName: proj.projectName,
+        materialName,
+        category,
+        qty,
+        unit,
+        estimatedUnitPrice,
+        actualUnitPrice: estimatedUnitPrice,
+        actualTotalCost: qty * estimatedUnitPrice,
+        supplier,
+        purchased: false,
+      });
     }
 
-    addBOMItem({
-      projectId: proj.id,
-      projectName: proj.projectName,
-      materialName,
-      category,
-      qty,
-      unit,
-      estimatedUnitPrice,
-      actualUnitPrice: estimatedUnitPrice,
-      actualTotalCost: qty * estimatedUnitPrice,
-      supplier,
-      purchased: false,
-    });
-
     setIsModalOpen(false);
+    setEditingBOMId(null);
     setMaterialName('');
     setSelectedInventoryId('');
   };
@@ -322,6 +352,16 @@ export const BOMPurchasing: React.FC = () => {
                             </>
                           )}
 
+                          {!bom.purchased && (
+                            <button
+                              onClick={() => openEditBOMModal(bom)}
+                              className="p-1 text-amber-400 hover:bg-amber-500/20 rounded transition-colors"
+                              title="Edit Detail / Qty BOM"
+                            >
+                              <Pencil className="w-4 h-4" />
+                            </button>
+                          )}
+
                           <button
                             onClick={() => deleteBOMItem(bom.id)}
                             className="p-1 text-rose-400 hover:bg-rose-500/20 rounded transition-colors"
@@ -345,7 +385,9 @@ export const BOMPurchasing: React.FC = () => {
         <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-md shadow-2xl p-6 space-y-4">
             <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-              <h3 className="font-bold text-white text-base">Tambah Item BOM Material</h3>
+              <h3 className="font-bold text-white text-base">
+                {editingBOMId ? 'Edit Item BOM Material' : 'Tambah Item BOM Material'}
+              </h3>
               <button onClick={() => setIsModalOpen(false)} className="text-slate-400 hover:text-white">
                 <X className="w-5 h-5" />
               </button>
@@ -421,12 +463,16 @@ export const BOMPurchasing: React.FC = () => {
                   <label className="block text-xs text-slate-400 mb-1">Qty Kebutuhan</label>
                   <input
                     type="number"
-                    min={1}
+                    step="0.01"
+                    min={0.01}
                     required
                     value={qty}
                     onChange={(e) => setQty(Number(e.target.value))}
                     className="w-full bg-slate-950 border border-slate-700 text-white rounded-lg px-3 py-2 text-sm focus:outline-none font-bold text-amber-400"
                   />
+                  <p className="text-[10px] text-slate-500 mt-1">
+                    Bisa desimal (contoh: 1.5, 1.8, 2.25 Meter kain).
+                  </p>
                 </div>
 
                 <div>

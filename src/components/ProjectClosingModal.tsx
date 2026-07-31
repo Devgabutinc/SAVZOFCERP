@@ -235,9 +235,9 @@ export const ProjectClosingModal: React.FC<ProjectClosingModalProps> = ({
               <div className="space-y-2">
                 {projectBOM.map((bom) => {
                   const usedQty = materialUsage[bom.id] !== undefined ? materialUsage[bom.id] : bom.qty;
-                  const sisaQty = Math.max(0, bom.qty - usedQty);
+                  const sisaQty = Math.round(Math.max(0, bom.qty - usedQty) * 100) / 100;
                   const unitPrice = bom.purchased ? bom.actualUnitPrice : bom.estimatedUnitPrice;
-                  const sisaValue = sisaQty * unitPrice;
+                  const sisaValue = Math.round(sisaQty * unitPrice);
 
                   return (
                     <div key={bom.id} className="p-3 bg-slate-950 rounded-xl border border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -255,6 +255,7 @@ export const ProjectClosingModal: React.FC<ProjectClosingModalProps> = ({
                           <label className="block text-[10px] text-slate-400 mb-0.5">Terpakai ({bom.unit})</label>
                           <input
                             type="number"
+                            step="0.01"
                             min={0}
                             max={bom.qty * 2}
                             value={usedQty}
