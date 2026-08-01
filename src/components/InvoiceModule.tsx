@@ -3,6 +3,7 @@ import { useERP } from '../context/ERPContext';
 import { Project } from '../types';
 import { Receipt, DollarSign, Printer, CheckCircle2, Clock } from 'lucide-react';
 import { jsPDF } from 'jspdf';
+import { SAVZ_LOGO_BASE64 } from '../utils/logoBase64';
 
 export const InvoiceModule: React.FC = () => {
   const { projects, recordDPPayment, recordFinalPayment } = useERP();
@@ -10,26 +11,34 @@ export const InvoiceModule: React.FC = () => {
   const handlePrintInvoice = (p: Project, type: 'DP' | 'FINAL') => {
     const doc = new jsPDF();
 
-    // Header
+    // Header Banner
     doc.setFillColor(15, 23, 42);
-    doc.rect(0, 0, 210, 35, 'F');
+    doc.rect(0, 0, 210, 38, 'F');
+
+    // Draw Brand Logo Badge
+    try {
+      doc.addImage(SAVZ_LOGO_BASE64, 'JPEG', 12, 4, 30, 30);
+    } catch (e) {
+      console.warn('Logo render error in Invoice PDF:', e);
+    }
+
     doc.setTextColor(255, 255, 255);
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(22);
-    doc.text('SAVZ.OFC', 15, 18);
-    doc.setFontSize(10);
+    doc.setFontSize(20);
+    doc.text('savz.ofc', 46, 17);
+    doc.setFontSize(9.5);
     doc.setFont('helvetica', 'normal');
-    doc.text('Your Solution For Every Custom Need', 15, 25);
+    doc.text('Your Solution For Every Custom Need', 46, 23);
 
     const invNo = type === 'DP' ? (p.dpInvoiceNo || 'INV-DP-PENDING') : (p.finalInvoiceNo || 'INV-FULL-PENDING');
     const invTitle = type === 'DP' ? 'INVOICE DOWN PAYMENT (50%)' : 'INVOICE PELUNASAN (100%)';
 
-    doc.setFontSize(14);
+    doc.setFontSize(13);
     doc.setFont('helvetica', 'bold');
-    doc.text(invTitle, 110, 20);
-    doc.setFontSize(10);
+    doc.text(invTitle, 110, 17);
+    doc.setFontSize(9.5);
     doc.setFont('helvetica', 'normal');
-    doc.text(`No Invoice: ${invNo}`, 110, 27);
+    doc.text(`No Invoice: ${invNo}`, 110, 23);
 
     // Bill To
     doc.setTextColor(30, 41, 59);
@@ -64,7 +73,7 @@ export const InvoiceModule: React.FC = () => {
     // Bank Accounts
     doc.setFontSize(10);
     doc.setFont('helvetica', 'bold');
-    doc.text('Transfer Pembayaran Resmi SAVZ.OFC:', 15, 130);
+    doc.text('Transfer Pembayaran Resmi savz.ofc:', 15, 130);
     doc.setFont('helvetica', 'normal');
     doc.text('• Bank SMBC : 90130469806 a.n. FAKHRI SABILLA ARBY', 15, 137);
     doc.text('• DANA : 082111321173 a.n. FAKHRI SABILLA ARBY', 15, 144);
@@ -82,7 +91,7 @@ export const InvoiceModule: React.FC = () => {
       doc.setFont('helvetica', 'bold');
       doc.setTextColor(100, 116, 139);
       doc.text(
-        '@SAVZ.OFC | @SAVZ.CUSTOM | https://linktr.ee/savz.ofc | Your Solution For Every Custom Need',
+        '@savz.ofc | @savz.custom | https://linktr.ee/savz.ofc | Your Solution For Every Custom Need',
         105,
         287,
         { align: 'center' }

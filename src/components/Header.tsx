@@ -62,12 +62,15 @@ export const Header: React.FC<HeaderProps> = ({
             </button>
           )}
 
-          <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-br from-amber-500 to-orange-600 flex items-center justify-center font-black text-slate-950 text-lg sm:text-xl tracking-wider shadow-inner shrink-0">
-            SZ
-          </div>
+          <img 
+            src="/savz-logo.jpg" 
+            alt="savz.ofc" 
+            className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl object-cover border border-amber-500/40 shadow-sm shrink-0"
+            referrerPolicy="no-referrer"
+          />
           <div>
             <div className="flex items-center gap-1.5 sm:gap-2">
-              <span className="font-black text-base sm:text-lg text-white tracking-tight">SAVZ.OFC</span>
+              <span className="font-black text-base sm:text-lg text-white tracking-tight">savz.ofc</span>
               <span className="text-[9px] sm:text-[10px] uppercase font-bold tracking-widest bg-amber-500/20 text-amber-400 border border-amber-500/30 px-1.5 py-0.5 rounded">
                 ERP
               </span>

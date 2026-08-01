@@ -354,6 +354,34 @@ export const SPKModule: React.FC = () => {
         items: spkItems,
         attachments: proj.attachments || [],
       });
+
+      // AUTO SEND SPK VIA FONNTE TO VENDOR (Berdasarkan Konfigurasi Global & Toggle Per Vendor)
+      const settings = getFonnteSettings();
+      const isVendorAllowed = (vendor.autoNotificationEnabled !== false) && (settings.vendorAutoNotifyMap?.[vendor.id] !== false);
+
+      if (settings.autoSendVendorSPK !== false && isVendorAllowed && vendor.phone) {
+        sendVendorSPKWA(
+          {
+            spkNo: created.spkNo,
+            projectName: created.projectName,
+            vendorName: created.vendorName,
+            vendorType: created.vendorType,
+            deadline: created.deadline,
+            notes: created.notes,
+            pdfUrl: created.pdfUrl
+          },
+          vendor.phone,
+          false // Background auto-trigger without popup
+        ).then(res => {
+          if (res.success) {
+            console.log(`Auto SPK WA berhasil terkirim ke vendor ${vendor.name} (${vendor.phone})`);
+          } else {
+            console.warn(`Auto SPK WA ke vendor ${vendor.name} gagal: ${res.message}`);
+          }
+        }).catch(err => {
+          console.error('Auto SPK WA error:', err);
+        });
+      }
     }
 
     setIsModalOpen(false);
@@ -361,6 +389,34 @@ export const SPKModule: React.FC = () => {
     setSelectedProjectId('');
     setSelectedVendorId('');
     setNotes('');
+  };
+
+  // Manual trigger kirim SPK WA ke Vendor via Fonnte / WA Direct
+  const handleSendVendorWA = async (spk: SPK) => {
+    const vendor = vendors.find(v => v.id === spk.vendorId);
+    const phone = vendor?.phone || '';
+    if (!phone) {
+      alert('Nomor HP vendor tidak terdaftar/kosong!');
+      return;
+    }
+
+    const res = await sendVendorSPKWA(
+      {
+        spkNo: spk.spkNo,
+        projectName: spk.projectName,
+        vendorName: spk.vendorName,
+        vendorType: spk.vendorType,
+        deadline: spk.deadline,
+        notes: spk.notes,
+        pdfUrl: spk.pdfUrl
+      },
+      phone,
+      true // fallback ke wa.me jika token Fonnte tidak diisi
+    );
+
+    if (res.success) {
+      alert(`Berhasil mengirim pesan WA SPK ke ${spk.vendorName} via Fonnte Gateway!`);
+    }
   };
 
   // Generate WhatsApp Notification Link with SPK PDF Link
@@ -713,15 +769,14 @@ export const SPKModule: React.FC = () => {
                   )}
 
                   {userRole === 'Owner' && (
-                    <a
-                      href={getWhatsAppLink(spk)}
-                      target="_blank"
-                      rel="noreferrer"
+                    <button
+                      onClick={() => handleSendVendorWA(spk)}
                       className="min-h-[44px] py-2.5 px-3 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-xl flex items-center justify-center gap-1.5 transition-colors"
+                      title="Kirim SPK via Fonnte / WhatsApp"
                     >
                       <MessageSquare className="w-4 h-4" />
-                      <span>WA</span>
-                    </a>
+                      <span>Kirim WA</span>
+                    </button>
                   )}
                 </div>
               </div>
@@ -907,16 +962,14 @@ export const SPKModule: React.FC = () => {
                       </button>
 
                       {userRole === 'Owner' && (
-                        <a
-                          href={getWhatsAppLink(spk)}
-                          target="_blank"
-                          rel="noreferrer"
+                        <button
+                          onClick={() => handleSendVendorWA(spk)}
                           className="px-2.5 py-1 text-xs bg-emerald-600 hover:bg-emerald-500 text-white font-semibold rounded-lg inline-flex items-center gap-1 transition-colors"
-                          title="Buka Link WhatsApp Web / Direct WA"
+                          title="Kirim SPK via Fonnte / Direct WA"
                         >
                           <MessageSquare className="w-3.5 h-3.5" />
                           <span>WA Vendor</span>
-                        </a>
+                        </button>
                       )}
 
                       <button
@@ -1213,13 +1266,21 @@ export const SPKModule: React.FC = () => {
                 
                 {/* Document Header */}
                 <div className="border-b-2 border-slate-900 pb-4 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-                  <div>
-                    <h1 className="text-xl font-black text-slate-950 tracking-wide uppercase">
-                      SAVZ.OFC - SURAT PERINTAH KERJA
-                    </h1>
-                    <p className="text-xs text-slate-600 font-medium mt-0.5">
-                      Your Solution For Every Custom Need
-                    </p>
+                  <div className="flex items-center gap-3">
+                    <img
+                      src="/savz-logo.jpg"
+                      alt="savz.ofc"
+                      className="w-12 h-12 rounded-xl object-cover border border-slate-300 shrink-0"
+                      referrerPolicy="no-referrer"
+                    />
+                    <div>
+                      <h1 className="text-xl font-black text-slate-950 tracking-wide uppercase">
+                        savz.ofc - SURAT PERINTAH KERJA
+                      </h1>
+                      <p className="text-xs text-amber-700 font-bold mt-0.5">
+                        Your Solution For Every Custom Need
+                      </p>
+                    </div>
                   </div>
                   <div className="text-right">
                     <div className="text-xs font-bold font-mono text-slate-800 bg-slate-100 px-3 py-1 rounded-md border border-slate-300">

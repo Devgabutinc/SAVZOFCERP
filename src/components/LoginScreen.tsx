@@ -75,11 +75,14 @@ export const LoginScreen: React.FC = () => {
         
         {/* Brand & Header */}
         <div className="text-center space-y-2">
-          <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-gradient-to-br from-amber-500 to-orange-600 text-slate-950 font-black text-2xl tracking-wider shadow-lg mb-2">
-            SZ
-          </div>
-          <h1 className="text-2xl font-black text-white tracking-tight">SAVZ.OFC ERP</h1>
-          <p className="text-xs text-amber-400 font-semibold tracking-wide">Your Solution For Every Custom Need</p>
+          <img
+            src="/savz-logo.jpg"
+            alt="savz.ofc"
+            className="w-16 h-16 rounded-2xl object-cover border-2 border-amber-500/50 shadow-xl mx-auto mb-2"
+            referrerPolicy="no-referrer"
+          />
+          <h1 className="text-2xl font-black text-white tracking-tight">savz.ofc ERP</h1>
+          <p className="text-xs text-amber-400 font-bold tracking-wide">Your Solution For Every Custom Need</p>
 
           <div className="pt-2 flex justify-center">
             <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-mono font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">

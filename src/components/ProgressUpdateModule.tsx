@@ -36,10 +36,12 @@ import {
   Copy,
   Camera,
   Image,
-  Trash2
+  Trash2,
+  Bot
 } from 'lucide-react';
 import { useERP } from '../context/ERPContext';
 import { Project, SPK, ProgressLog } from '../types';
+import { AutoNotificationPortalModal } from './AutoNotificationPortalModal';
 import { 
   getFonnteSettings, 
   saveFonnteSettings, 
@@ -104,6 +106,9 @@ export const ProgressUpdateModule: React.FC = () => {
   const [newLogTitle, setNewLogTitle] = useState('Terkirim');
   const [newLogLocation, setNewLogLocation] = useState('Workshop Bandung');
   const [newLogMessage, setNewLogMessage] = useState('');
+
+  // Portal Auto Notif Modal state
+  const [isAutoNotifPortalOpen, setIsAutoNotifPortalOpen] = useState(false);
 
   // Sending status indicator
   const [sendingStatus, setSendingStatus] = useState<{ [id: string]: { loading: boolean; success?: boolean; message?: string } }>({});
@@ -577,8 +582,17 @@ export const ProgressUpdateModule: React.FC = () => {
           </div>
 
           <button
+            onClick={() => setIsAutoNotifPortalOpen(true)}
+            className="px-3.5 py-2 bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/30 font-bold rounded-xl text-xs flex items-center gap-2 transition-colors shrink-0 shadow-sm"
+            title="Konfigurasi Auto-WA Vendor & Client"
+          >
+            <Bot className="w-4 h-4 text-amber-400 animate-pulse" />
+            <span>🤖 Portal Auto-Chat & Reminders</span>
+          </button>
+
+          <button
             onClick={() => setIsSettingsOpen(!isSettingsOpen)}
-            className="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-bold rounded-xl text-xs flex items-center gap-2 transition-colors ml-auto md:ml-0 shrink-0"
+            className="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-bold rounded-xl text-xs flex items-center gap-2 transition-colors shrink-0"
           >
             <Settings className="w-4 h-4 text-amber-400" />
             <span>Pengaturan API Fonnte</span>
@@ -2013,6 +2027,17 @@ export const ProgressUpdateModule: React.FC = () => {
           </div>
         );
       })()}
+
+      {/* Auto Notification Portal Modal */}
+      {isAutoNotifPortalOpen && (
+        <AutoNotificationPortalModal
+          onClose={() => setIsAutoNotifPortalOpen(false)}
+          onOpenFonnteSettings={() => {
+            setIsAutoNotifPortalOpen(false);
+            setIsSettingsOpen(true);
+          }}
+        />
+      )}
 
     </div>
   );

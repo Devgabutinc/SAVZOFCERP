@@ -59,8 +59,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
     { id: 'invoices', label: 'Invoice DP & Pelunasan', icon: Receipt, roles: ['Owner', 'Finance'] },
     { id: 'spk', label: 'SPK (Surat Kerja Vendor)', icon: ClipboardList, roles: ['Owner', 'Finance', 'Vendor', 'Karyawan Jahit', 'Karyawan Sablon', 'Karyawan Bordir'] },
     { id: 'kanban', label: 'Jadwal Produksi (Kanban)', icon: Kanban, roles: ['Owner', 'Finance', 'Vendor', 'Karyawan Jahit', 'Karyawan Sablon', 'Karyawan Bordir'] },
-    { id: 'progress-update', label: 'Update Progress & WA', icon: MessageSquare, roles: ['Owner', 'Finance', 'Vendor', 'Karyawan Jahit', 'Karyawan Sablon', 'Karyawan Bordir'] },
-    { id: 'tracking-portal', label: 'Portal Tracking Customer', icon: ExternalLink, roles: ['Owner', 'Finance', 'Vendor', 'Karyawan Jahit', 'Karyawan Sablon', 'Karyawan Bordir'] },
+    { id: 'progress-update', label: 'Update Progress & WA', icon: MessageSquare, roles: ['Owner'] },
+    { id: 'tracking-portal', label: 'Portal Tracking Customer', icon: ExternalLink, roles: ['Owner'] },
     { id: 'bom-purchasing', label: 'BOM & Pembelian Material', icon: PackageCheck, roles: ['Owner', 'Finance'] },
     { id: 'inventory', label: 'Stok Material & Gudang', icon: Boxes, roles: ['Owner', 'Finance'] },
     { id: 'finance', label: 'Keuangan & Kas/Bank', icon: Wallet, roles: ['Owner', 'Finance'] },
@@ -80,7 +80,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     <div className="flex flex-col h-full bg-slate-900 border-r border-slate-800 select-none">
       <div className="p-3.5 border-b border-slate-800 flex items-center justify-between">
         <span className="text-xs font-bold text-amber-400 uppercase tracking-wider">
-          Modul Operasional SAVZ
+          Modul Operasional savz.ofc
         </span>
         {onCloseMobile && (
           <button 
@@ -116,7 +116,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       
       <div className="p-3.5 border-t border-slate-800/80 bg-slate-950/60 text-[11px] text-slate-400 flex items-center gap-2">
         <div className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></div>
-        <span className="truncate font-medium">SAVZ ERP Mobile • Custom Order</span>
+        <span className="truncate font-medium">savz.ofc ERP • Your Solution For Every Custom Need</span>
       </div>
     </div>
   );

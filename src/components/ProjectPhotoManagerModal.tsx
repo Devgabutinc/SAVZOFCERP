@@ -267,13 +267,14 @@ export const ProjectPhotoManagerModal: React.FC<ProjectPhotoManagerModalProps> =
 
       {/* Fullscreen Photo Zoom Modal */}
       {selectedZoomPhoto && (
-        <div className="fixed inset-0 z-[120] bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-[120] bg-slate-950/95 backdrop-blur-md flex items-center justify-center p-4">
           <div className="relative max-w-4xl max-h-[90vh] flex flex-col items-center">
             <button
               onClick={() => setSelectedZoomPhoto(null)}
-              className="absolute -top-10 right-0 p-2 text-slate-300 hover:text-white bg-slate-900 rounded-full border border-slate-700"
+              className="absolute top-3 right-3 z-30 p-2.5 bg-rose-600 hover:bg-rose-500 text-white rounded-full border border-rose-400 shadow-2xl transition-transform active:scale-95"
+              title="Tutup Zoom"
             >
-              <X className="w-5 h-5" />
+              <X className="w-6 h-6" />
             </button>
             <img
               src={selectedZoomPhoto}

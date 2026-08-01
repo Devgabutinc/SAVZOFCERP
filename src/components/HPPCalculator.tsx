@@ -1250,11 +1250,19 @@ export const HPPCalculator: React.FC = () => {
           <div className="bg-white text-slate-900 rounded-2xl w-full max-w-3xl shadow-2xl p-8 space-y-6 printable-area">
             
             {/* Header Document Letterhead */}
-            <div className="border-b-2 border-slate-900 pb-4 flex items-center justify-between">
-              <div>
-                <h1 className="text-xl font-black text-slate-900 tracking-tight uppercase">SAVZ CLOTHING & APPAREL</h1>
-                <p className="text-xs text-slate-600 font-medium">Workshop Konveksi, Sablon & Fabrikasi Pakaian Custom</p>
-                <p className="text-[11px] text-slate-500">Jl. Industri Konveksi No. 88 | Email: savz.ofc@gmail.com | Telp: 0812-3456-789</p>
+            <div className="border-b-2 border-slate-900 pb-4 flex items-center justify-between gap-4">
+              <div className="flex items-center gap-3">
+                <img
+                  src="/savz-logo.jpg"
+                  alt="savz.ofc"
+                  className="w-12 h-12 rounded-xl object-cover border border-slate-300 shrink-0"
+                  referrerPolicy="no-referrer"
+                />
+                <div>
+                  <h1 className="text-xl font-black text-slate-900 tracking-tight">savz.ofc</h1>
+                  <p className="text-xs text-amber-600 font-bold">Your Solution For Every Custom Need</p>
+                  <p className="text-[11px] text-slate-500">Workshop Konveksi, Sablon & Fabrikasi Pakaian Custom | savz.ofc@gmail.com</p>
+                </div>
               </div>
               <div className="text-right">
                 <span className="text-xs font-mono font-bold bg-slate-100 text-slate-800 px-2.5 py-1 rounded border border-slate-300">

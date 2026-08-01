@@ -1,13 +1,17 @@
 export interface FonnteSettings {
   token: string;
-  autoSendClientProgress: boolean;
+  autoSendClientProgress: boolean; // Auto WA to client on Kanban move
   autoSendVendorSPK: boolean;
+  autoVendorDailyReminder: boolean; // Global master switch for daily vendor H-1 reminders
+  vendorAutoNotifyMap?: Record<string, boolean>; // vendorId -> boolean toggle
 }
 
 const DEFAULT_SETTINGS: FonnteSettings = {
   token: '',
   autoSendClientProgress: true,
-  autoSendVendorSPK: true
+  autoSendVendorSPK: true,
+  autoVendorDailyReminder: true,
+  vendorAutoNotifyMap: {}
 };
 
 export const getFonnteSettings = (): FonnteSettings => {
@@ -182,7 +186,8 @@ Terima kasih telah mempercayakan produksi Anda di SAVZ.OFC! 🙏`;
 export const sendClientProgressWA = async (
   project: ClientProgressWAParams,
   stageName: string,
-  customNotes?: string
+  customNotes?: string,
+  allowFallback: boolean = false
 ): Promise<{ success: boolean; message: string }> => {
   const message = formatClientProgressWAMessage(project, stageName, customNotes);
 
@@ -191,8 +196,8 @@ export const sendClientProgressWA = async (
     message
   });
 
-  if (!res.success && project.customerPhone) {
-    // If Fonnte fails or not configured, offer direct WA link
+  if (!res.success && allowFallback && project.customerPhone) {
+    // Only open direct WA link if user explicitly requested fallback (e.g. clicking manual send button)
     openWhatsAppFallback(project.customerPhone, message);
   }
 
@@ -212,7 +217,8 @@ export const sendVendorSPKWA = async (
     notes?: string;
     pdfUrl?: string;
   },
-  vendorPhone: string
+  vendorPhone: string,
+  allowFallback: boolean = false
 ): Promise<{ success: boolean; message: string }> => {
   const shareLink = spk.pdfUrl || `${window.location.origin}${window.location.pathname}?spk=${encodeURIComponent(spk.spkNo)}`;
 
@@ -240,9 +246,105 @@ Mohon segera diproses dan dikerjakan sesuai spesifikasi. Terima kasih!`;
     filename: `SPK_${spk.spkNo.replace(/[^a-zA-Z0-9_-]/g, '-')}.pdf`
   });
 
-  if (!res.success && vendorPhone) {
+  if (!res.success && allowFallback && vendorPhone) {
     openWhatsAppFallback(vendorPhone, message);
   }
 
   return res;
 };
+
+/**
+ * Format Vendor Daily Schedule & H-1 Deadline Reminder Message
+ */
+export const formatVendorH1ReminderWAMessage = (
+  vendorName: string,
+  vendorType: string,
+  activeSpks: Array<{
+    spkNo: string;
+    projectName: string;
+    deadline: string;
+    status: string;
+    daysRemaining?: number;
+    notes?: string;
+  }>
+): string => {
+  const dateStr = new Date().toLocaleDateString('id-ID', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric'
+  });
+
+  if (!activeSpks || activeSpks.length === 0) {
+    return `*DAILY SCHEDULE & DEADLINE REMINDER - SAVZ.OFC*
+-------------------------------------------
+Halo Vendor *${vendorName}* (${vendorType}) 👋
+Tanggal: ${dateStr}
+
+Saat ini tidak ada SPK aktif / antrian pekerjaan berjalan untuk divisi Anda.
+
+Terima kasih atas kerja samanya! 🙏`;
+  }
+
+  const spkListText = activeSpks.map((spk, idx) => {
+    let tag = '';
+    if (spk.daysRemaining !== undefined) {
+      if (spk.daysRemaining < 0) tag = ' ⚠️ *OVERDUE / TERLAMBAT*';
+      else if (spk.daysRemaining === 0) tag = ' 🚨 *DEADLINE HARI INI!*';
+      else if (spk.daysRemaining === 1) tag = ' ⏳ *DEADLINE BESOK (H-1)*';
+      else tag = ` (${spk.daysRemaining} hari lagi)`;
+    }
+
+    return `${idx + 1}. *${spk.projectName}* [${spk.spkNo}]
+   • Deadline: ${spk.deadline}${tag}
+   • Status: ${spk.status}
+   • Catatan: ${spk.notes || '-'}`;
+  }).join('\n\n');
+
+  return `*DAILY SCHEDULE & H-1 DEADLINE REMINDER - SAVZ.OFC*
+-------------------------------------------
+Halo Vendor *${vendorName}* (${vendorType}) 👋
+Hari/Tgl: ${dateStr}
+
+Berikut adalah ringkasan matriks jadwal & deadline SPK pekerjaan Anda yang sedang berjalan:
+
+${spkListText}
+
+-------------------------------------------
+⚡ Mohon dapat dipastikan proses pengerjaan berjalan tepat waktu & sesuai standar QC SAVZ.OFC.
+Jika ada kendala bahan / teknis, mohon segera hubungi Admin Produksi.
+
+Terima kasih atas dedikasi dan kerja samanya! 🙏`;
+};
+
+/**
+ * Send Vendor Daily Schedule / H-1 Deadline WA
+ */
+export const sendVendorScheduleReminderWA = async (
+  vendorName: string,
+  vendorType: string,
+  vendorPhone: string,
+  activeSpks: Array<{
+    spkNo: string;
+    projectName: string;
+    deadline: string;
+    status: string;
+    daysRemaining?: number;
+    notes?: string;
+  }>,
+  allowFallback: boolean = false
+): Promise<{ success: boolean; message: string }> => {
+  const message = formatVendorH1ReminderWAMessage(vendorName, vendorType, activeSpks);
+
+  const res = await sendFonnteWA({
+    target: vendorPhone,
+    message
+  });
+
+  if (!res.success && allowFallback && vendorPhone) {
+    openWhatsAppFallback(vendorPhone, message);
+  }
+
+  return res;
+};
+

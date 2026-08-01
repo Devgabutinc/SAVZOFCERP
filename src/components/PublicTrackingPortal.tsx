@@ -134,21 +134,22 @@ export const PublicTrackingPortal: React.FC<PublicTrackingPortalProps> = ({
         <div className="max-w-5xl mx-auto px-4 py-3.5 flex items-center justify-between gap-3">
           
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-amber-500 via-yellow-400 to-amber-600 p-0.5 shadow-lg shadow-amber-500/20">
-              <div className="w-full h-full bg-slate-950 rounded-[14px] flex items-center justify-center">
-                <Sparkles className="w-5 h-5 text-amber-400" />
-              </div>
-            </div>
+            <img 
+              src="/savz-logo.jpg" 
+              alt="savz.ofc" 
+              className="w-10 h-10 rounded-xl object-cover border border-amber-500/40 shadow-lg shadow-amber-500/20 shrink-0"
+              referrerPolicy="no-referrer"
+            />
 
             <div>
               <div className="flex items-center gap-1.5">
-                <h1 className="text-lg font-black tracking-tight text-white font-mono">SAVZ.OFC</h1>
+                <h1 className="text-lg font-black tracking-tight text-white font-mono">savz.ofc</h1>
                 <span className="bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 text-[10px] font-bold px-2 py-0.5 rounded-full flex items-center gap-1">
                   <ShieldCheck className="w-3 h-3" />
                   Official Order Portal
                 </span>
               </div>
-              <p className="text-xs text-slate-400">Lacak Status Pesanan & Foto Bukti QC Produksi Realtime</p>
+              <p className="text-xs text-amber-400 font-medium">Your Solution For Every Custom Need</p>
             </div>
           </div>
 
@@ -544,7 +545,8 @@ export const PublicTrackingPortal: React.FC<PublicTrackingPortalProps> = ({
           <div className="relative max-w-3xl w-full max-h-[90vh] flex flex-col items-center justify-center">
             <button
               onClick={() => setSelectedImage(null)}
-              className="absolute -top-12 right-0 bg-slate-800 text-white p-2 rounded-full hover:bg-slate-700 transition-colors"
+              className="absolute top-3 right-3 z-30 bg-rose-600 text-white p-2.5 rounded-full hover:bg-rose-500 transition-colors shadow-2xl border border-rose-400"
+              title="Tutup Foto"
             >
               <X className="w-6 h-6" />
             </button>

@@ -36,7 +36,7 @@ const MainLayout: React.FC = () => {
   const isRestrictedWorker = currentUser && ['Karyawan Jahit', 'Karyawan Sablon', 'Karyawan Bordir', 'Vendor'].includes(currentUser.role);
 
   useEffect(() => {
-    if (isRestrictedWorker && !['spk', 'kanban', 'progress-update', 'tracking-portal'].includes(activeTab)) {
+    if (isRestrictedWorker && !['spk', 'kanban'].includes(activeTab)) {
       setActiveTab('spk');
     }
   }, [currentUser, activeTab, isRestrictedWorker]);
@@ -53,7 +53,7 @@ const MainLayout: React.FC = () => {
 
   // Handle safe tab navigation
   const handleNavigate = (tab: string) => {
-    if (isRestrictedWorker && !['spk', 'kanban', 'progress-update', 'tracking-portal'].includes(tab)) {
+    if (isRestrictedWorker && !['spk', 'kanban'].includes(tab)) {
       setActiveTab('spk');
       return;
     }
@@ -94,8 +94,8 @@ const MainLayout: React.FC = () => {
           {!isRestrictedWorker && activeTab === 'invoices' && <InvoiceModule />}
           {activeTab === 'spk' && <SPKModule />}
           {activeTab === 'kanban' && <ProductionKanban />}
-          {activeTab === 'progress-update' && <ProgressUpdateModule />}
-          {activeTab === 'tracking-portal' && <PublicTrackingPortal initialSearchQuery={trackQuery || ''} />}
+          {currentUser?.role === 'Owner' && activeTab === 'progress-update' && <ProgressUpdateModule />}
+          {currentUser?.role === 'Owner' && activeTab === 'tracking-portal' && <PublicTrackingPortal initialSearchQuery={trackQuery || ''} />}
           {!isRestrictedWorker && activeTab === 'bom-purchasing' && <BOMPurchasing />}
           {!isRestrictedWorker && activeTab === 'inventory' && <InventoryModule />}
           {!isRestrictedWorker && activeTab === 'finance' && <FinanceModule />}

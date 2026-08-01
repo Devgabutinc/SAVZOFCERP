@@ -2,6 +2,7 @@ import React from 'react';
 import { useERP } from '../context/ERPContext';
 import { ShoppingBag, ArrowRight, Printer, CheckCircle, Clock, ClipboardList, AlertCircle } from 'lucide-react';
 import { jsPDF } from 'jspdf';
+import { SAVZ_LOGO_BASE64 } from '../utils/logoBase64';
 
 export const SalesOrderModule: React.FC<{ onNavigate: (tab: any) => void }> = ({ onNavigate }) => {
   const { projects, spks } = useERP();
@@ -15,23 +16,31 @@ export const SalesOrderModule: React.FC<{ onNavigate: (tab: any) => void }> = ({
   const handlePrintSOPDF = (p: any) => {
     const doc = new jsPDF();
 
-    // Header
+    // Header Banner
     doc.setFillColor(15, 23, 42);
-    doc.rect(0, 0, 210, 35, 'F');
+    doc.rect(0, 0, 210, 38, 'F');
+
+    // Draw Brand Logo Badge
+    try {
+      doc.addImage(SAVZ_LOGO_BASE64, 'JPEG', 12, 4, 30, 30);
+    } catch (e) {
+      console.warn('Logo render error in SO PDF:', e);
+    }
+
     doc.setTextColor(255, 255, 255);
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(22);
-    doc.text('SAVZ.OFC', 15, 18);
-    doc.setFontSize(10);
+    doc.setFontSize(20);
+    doc.text('savz.ofc', 46, 17);
+    doc.setFontSize(9.5);
     doc.setFont('helvetica', 'normal');
-    doc.text('Your Solution For Every Custom Need', 15, 25);
+    doc.text('Your Solution For Every Custom Need', 46, 23);
 
-    doc.setFontSize(15);
+    doc.setFontSize(14);
     doc.setFont('helvetica', 'bold');
-    doc.text('SALES ORDER (SO)', 135, 18);
-    doc.setFontSize(10);
+    doc.text('SALES ORDER (SO)', 125, 17);
+    doc.setFontSize(9.5);
     doc.setFont('helvetica', 'normal');
-    doc.text(`No SO: ${p.salesOrderNo || 'SO-PENDING'}`, 135, 25);
+    doc.text(`No SO: ${p.salesOrderNo || 'SO-PENDING'}`, 125, 23);
 
     // Bill To & Project Info
     doc.setTextColor(30, 41, 59);
@@ -195,7 +204,7 @@ export const SalesOrderModule: React.FC<{ onNavigate: (tab: any) => void }> = ({
       doc.setFont('helvetica', 'bold');
       doc.setTextColor(100, 116, 139);
       doc.text(
-        '@SAVZ.OFC | @SAVZ.CUSTOM | https://linktr.ee/savz.ofc | Your Solution For Every Custom Need',
+        '@savz.ofc | @savz.custom | https://linktr.ee/savz.ofc | Your Solution For Every Custom Need',
         105,
         287,
         { align: 'center' }

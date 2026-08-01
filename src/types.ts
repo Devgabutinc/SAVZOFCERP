@@ -43,6 +43,8 @@ export interface QuotationItem {
   id: string;
   productName: string;
   material: string;
+  color?: string;
+  furing?: boolean; // Ada Furing (YES / NO)
   sizes: { [sizeName: string]: number };
   qty: number;
   sablonType: string;
@@ -187,6 +189,7 @@ export interface Vendor {
   phone: string;
   address: string;
   notes: string;
+  autoNotificationEnabled?: boolean; // Toggle ON/OFF for WA Auto Reminders & Schedule
 }
 
 export interface ProductMaster {

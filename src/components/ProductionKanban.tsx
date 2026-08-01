@@ -32,8 +32,11 @@ import { ProjectClosingModal } from './ProjectClosingModal';
 import { MasterWorkflowModal } from './MasterWorkflowModal';
 import { ImageZoomModal, ImageZoomItem } from './ImageZoomModal';
 import { ProjectPhotoManagerModal } from './ProjectPhotoManagerModal';
+import { AutoNotificationPortalModal } from './AutoNotificationPortalModal';
+import { FonnteSettingsModal } from './FonnteSettingsModal';
 import { sendClientProgressWA, getFonnteSettings } from '../utils/fonnte';
 import { compressBase64Image } from '../utils/imageCompressor';
+import { Bot } from 'lucide-react';
 
 export const ProductionKanban: React.FC = () => {
   const { 
@@ -60,6 +63,10 @@ export const ProductionKanban: React.FC = () => {
   const [adminVendorFilter, setAdminVendorFilter] = useState<string>('all');
   const [activeTab, setActiveTab] = useState<'kanban' | 'master_schedule'>('kanban');
   const [bomLockAlertProject, setBomLockAlertProject] = useState<Project | null>(null);
+
+  // Auto Notification Portal & Fonnte Modal State
+  const [isAutoNotifPortalOpen, setIsAutoNotifPortalOpen] = useState(false);
+  const [isFonnteSettingsModalOpen, setIsFonnteSettingsModalOpen] = useState(false);
 
   // Image Zoom Modal State
   const [zoomImages, setZoomImages] = useState<ImageZoomItem[] | null>(null);
@@ -95,6 +102,37 @@ export const ProductionKanban: React.FC = () => {
     }
 
     updateProjectKanbanStage(projectId, targetStageId);
+
+    // Auto-Send WA to Customer on Kanban Movement if Enabled
+    const fonnteSettings = getFonnteSettings();
+    if (fonnteSettings.autoSendClientProgress && proj.customerPhone) {
+      const targetStageObj = kanbanStages.find(s => s.id === targetStageId);
+      const stageName = targetStageObj?.name || 'Proses Produksi';
+      const publicTrackingUrl = `${window.location.origin}${window.location.pathname}?track=${encodeURIComponent(proj.projectNo || proj.quotationNo || proj.id)}`;
+
+      sendClientProgressWA(
+        {
+          projectName: proj.projectName,
+          customerName: proj.customerName,
+          customerPhone: proj.customerPhone,
+          deadline: proj.deadline,
+          projectNo: proj.projectNo,
+          quotationNo: proj.quotationNo,
+          trackingUrl: publicTrackingUrl
+        },
+        stageName,
+        `Status produksi bergerak ke ${stageName}`,
+        false // background auto-trigger (no manual window.open)
+      ).then(res => {
+        if (res.success) {
+          console.log(`Auto WA update progress ke client ${proj.customerName} via Fonnte berhasil.`);
+        } else {
+          console.warn(`Fonnte API response for ${proj.customerName}: ${res.message}`);
+        }
+      }).catch(err => {
+        console.error('Auto WA update progress error:', err);
+      });
+    }
   };
 
   // Master Schedule Modal State
@@ -436,6 +474,15 @@ export const ProductionKanban: React.FC = () => {
               <span>Master Schedule Sub-Deadline</span>
             </button>
           </div>
+
+          <button
+            onClick={() => setIsAutoNotifPortalOpen(true)}
+            className="inline-flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700 font-bold px-3 py-1.5 rounded-xl transition-colors text-xs shadow-sm"
+            title="Atur Auto Follow-up Client & Multi-Vendor Daily Schedule Reminders"
+          >
+            <Bot className="w-4 h-4 text-amber-400 animate-pulse" />
+            <span>🤖 Portal Auto-Chat & Reminders</span>
+          </button>
 
           {userRole === 'Owner' && (
             <button
@@ -1174,6 +1221,24 @@ export const ProductionKanban: React.FC = () => {
         <ProjectPhotoManagerModal
           projectId={photoManagerProjectId}
           onClose={() => setPhotoManagerProjectId(null)}
+        />
+      )}
+
+      {/* Auto Notification & Daily Schedule Reminders Portal Modal */}
+      {isAutoNotifPortalOpen && (
+        <AutoNotificationPortalModal
+          onClose={() => setIsAutoNotifPortalOpen(false)}
+          onOpenFonnteSettings={() => {
+            setIsAutoNotifPortalOpen(false);
+            setIsFonnteSettingsModalOpen(true);
+          }}
+        />
+      )}
+
+      {/* Fonnte Settings Modal */}
+      {isFonnteSettingsModalOpen && (
+        <FonnteSettingsModal
+          onClose={() => setIsFonnteSettingsModalOpen(false)}
         />
       )}
 

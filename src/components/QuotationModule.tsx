@@ -15,11 +15,32 @@ import {
   RefreshCw,
   Edit3,
   Eye,
-  Check
+  Check,
+  Palette,
+  Layers,
+  Sliders,
+  Scissors,
+  Sparkles,
+  Minus
 } from 'lucide-react';
 import { jsPDF } from 'jspdf';
+import { SAVZ_LOGO_BASE64 } from '../utils/logoBase64';
 
 const STANDARD_SIZES = ['S', 'M', 'L', 'XL', 'XXL', '3XL', '4XL', '5XL'];
+
+const createBlankItem = (): QuotationItem => ({
+  id: 'item-' + Date.now() + '-' + Math.random().toString(36).substr(2, 4),
+  productName: '',
+  material: '',
+  color: '',
+  furing: false,
+  sizes: {},
+  qty: 0,
+  sablonType: 'Tanpa Sablon',
+  embroideryType: 'Tanpa Bordir',
+  unitPrice: 0,
+  totalPrice: 0,
+});
 
 export const QuotationModule: React.FC<{ onNavigateToSO?: () => void }> = ({ onNavigateToSO }) => {
   const { 
@@ -29,7 +50,9 @@ export const QuotationModule: React.FC<{ onNavigateToSO?: () => void }> = ({ onN
     updateProject,
     convertQuotationToSO, 
     uploadDriveFile,
-    deleteProject 
+    deleteProject,
+    inventory,
+    productsMaster
   } = useERP();
 
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -50,20 +73,8 @@ export const QuotationModule: React.FC<{ onNavigateToSO?: () => void }> = ({ onN
   const [salesRep, setSalesRep] = useState('Admin SAVZ');
   const [deadline, setDeadline] = useState('');
 
-  // Line items
-  const [items, setItems] = useState<QuotationItem[]>([
-    {
-      id: 'item-' + Date.now(),
-      productName: 'Wearpack Mekanik / Safety',
-      material: 'American Drill 1919',
-      sizes: { 'S': 5, 'M': 10, 'L': 20, 'XL': 10, 'XXL': 5 },
-      qty: 50,
-      sablonType: 'Tanpa Sablon',
-      embroideryType: 'Bordir Komputer Dada',
-      unitPrice: 175000,
-      totalPrice: 8750000,
-    }
-  ]);
+  // Line items (default starting with clean blank item)
+  const [items, setItems] = useState<QuotationItem[]>([createBlankItem()]);
 
   // Attachments
   const [attachments, setAttachments] = useState<DesignAttachment[]>([]);
@@ -84,19 +95,7 @@ export const QuotationModule: React.FC<{ onNavigateToSO?: () => void }> = ({ onN
     setReference('WhatsApp Business');
     setSalesRep('Admin SAVZ');
     setDeadline('');
-    setItems([
-      {
-        id: 'item-' + Date.now(),
-        productName: 'Wearpack Mekanik / Safety',
-        material: 'American Drill 1919',
-        sizes: { 'S': 5, 'M': 10, 'L': 20, 'XL': 10, 'XXL': 5 },
-        qty: 50,
-        sablonType: 'Tanpa Sablon',
-        embroideryType: 'Bordir Komputer Dada',
-        unitPrice: 175000,
-        totalPrice: 8750000,
-      }
-    ]);
+    setItems([createBlankItem()]);
     setAttachments([]);
   };
 
@@ -119,7 +118,7 @@ export const QuotationModule: React.FC<{ onNavigateToSO?: () => void }> = ({ onN
     setReference(proj.reference || 'WhatsApp Business');
     setSalesRep(proj.salesRep || 'Admin SAVZ');
     setDeadline(proj.deadline || '');
-    setItems(proj.items || []);
+    setItems(proj.items || [createBlankItem()]);
     setAttachments(proj.attachments || []);
     setIsModalOpen(true);
   };
@@ -140,20 +139,7 @@ export const QuotationModule: React.FC<{ onNavigateToSO?: () => void }> = ({ onN
   };
 
   const handleAddItem = () => {
-    setItems(prev => [
-      ...prev,
-      {
-        id: 'item-' + Date.now(),
-        productName: 'Kaos Komunitas',
-        material: 'Cotton Combed 30s',
-        sizes: { 'M': 10, 'L': 20, 'XL': 10 },
-        qty: 40,
-        sablonType: 'Sablon DTF',
-        embroideryType: 'Tanpa Bordir',
-        unitPrice: 65000,
-        totalPrice: 2600000,
-      }
-    ]);
+    setItems(prev => [...prev, createBlankItem()]);
   };
 
   const handleRemoveItem = (id: string) => {
@@ -296,6 +282,19 @@ export const QuotationModule: React.FC<{ onNavigateToSO?: () => void }> = ({ onN
       return;
     }
 
+    if (items.length === 0) {
+      alert('Minimal harus ada 1 item produk!');
+      return;
+    }
+
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
+      if (!it.productName.trim()) {
+        alert(`Nama Produk pada Item #${i + 1} masih kosong! Silakan isi nama produk terlebih dahulu.`);
+        return;
+      }
+    }
+
     if (editingProjectId) {
       // Update existing
       updateProject(editingProjectId, {
@@ -357,21 +356,29 @@ export const QuotationModule: React.FC<{ onNavigateToSO?: () => void }> = ({ onN
     
     // Header Banner
     doc.setFillColor(15, 23, 42); // slate-900
-    doc.rect(0, 0, 210, 35, 'F');
+    doc.rect(0, 0, 210, 38, 'F');
+
+    // Draw Brand Logo Badge
+    try {
+      doc.addImage(SAVZ_LOGO_BASE64, 'JPEG', 12, 4, 30, 30);
+    } catch (e) {
+      console.warn('Logo render error in Quotation PDF:', e);
+    }
+
     doc.setTextColor(255, 255, 255);
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(22);
-    doc.text('SAVZ.OFC', 15, 18);
-    doc.setFontSize(10);
+    doc.setFontSize(20);
+    doc.text('savz.ofc', 46, 17);
+    doc.setFontSize(9.5);
     doc.setFont('helvetica', 'normal');
-    doc.text('Your Solution For Every Custom Need', 15, 25);
+    doc.text('Your Solution For Every Custom Need', 46, 23);
 
-    doc.setFontSize(15);
+    doc.setFontSize(14);
     doc.setFont('helvetica', 'bold');
-    doc.text('QUOTATION / PENAWARAN', 125, 18);
-    doc.setFontSize(10);
+    doc.text('QUOTATION / PENAWARAN', 120, 17);
+    doc.setFontSize(9.5);
     doc.setFont('helvetica', 'normal');
-    doc.text(`No: ${proj.quotationNo}`, 125, 25);
+    doc.text(`No: ${proj.quotationNo}`, 120, 23);
 
     // Project & Customer Info Box
     doc.setTextColor(30, 41, 59);
@@ -418,7 +425,12 @@ export const QuotationModule: React.FC<{ onNavigateToSO?: () => void }> = ({ onN
       
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(9);
-      doc.text(`Bahan: ${item.material} | Sablon: ${item.sablonType} | Bordir: ${item.embroideryType}`, 18, y + 5);
+      const matStr = item.material || '-';
+      const colorStr = item.color ? ` | Warna: ${item.color}` : '';
+      const furingStr = item.furing ? ' | (Ada Furing)' : '';
+      const sablonStr = item.sablonType || 'Tanpa Sablon';
+      const bordirStr = item.embroideryType || 'Tanpa Bordir';
+      doc.text(`Bahan: ${matStr}${colorStr}${furingStr} | Sablon: ${sablonStr} | Bordir: ${bordirStr}`, 18, y + 5);
       
       const sizeStr = Object.entries(item.sizes || {})
         .filter(([_, q]) => Number(q) > 0)
@@ -597,7 +609,7 @@ export const QuotationModule: React.FC<{ onNavigateToSO?: () => void }> = ({ onN
       doc.setFont('helvetica', 'bold');
       doc.setTextColor(100, 116, 139);
       doc.text(
-        '@SAVZ.OFC | @SAVZ.CUSTOM | https://linktr.ee/savz.ofc | Your Solution For Every Custom Need',
+        '@savz.ofc | @savz.custom | https://linktr.ee/savz.ofc | Your Solution For Every Custom Need',
         105,
         287,
         { align: 'center' }
@@ -888,142 +900,398 @@ export const QuotationModule: React.FC<{ onNavigateToSO?: () => void }> = ({ onN
                   {items.map((item, index) => {
                     const totalSizeQty = Object.values(item.sizes || {}).reduce<number>((a, b) => a + Number(b || 0), 0);
                     const customSizesInItem = Object.keys(item.sizes || {}).filter(sz => !STANDARD_SIZES.includes(sz));
+                    const isSablonActive = item.sablonType && item.sablonType !== 'Tanpa Sablon';
+                    const isBordirActive = item.embroideryType && item.embroideryType !== 'Tanpa Bordir';
 
                     return (
-                      <div key={item.id} className="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-3 relative">
-                        <div className="flex items-center justify-between pb-2 border-b border-slate-800">
-                          <span className="text-xs font-bold text-amber-400">
-                            # Produk {index + 1}
-                          </span>
+                      <div key={item.id} className="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-4 relative">
+                        {/* Header Item */}
+                        <div className="flex items-center justify-between pb-2.5 border-b border-slate-800">
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40 px-2.5 py-0.5 rounded-md">
+                              # Item Produk {index + 1}
+                            </span>
+                            {item.productName ? (
+                              <span className="text-xs font-semibold text-white truncate max-w-[200px] sm:max-w-xs">
+                                {item.productName}
+                              </span>
+                            ) : (
+                              <span className="text-xs text-rose-400 font-medium italic animate-pulse">
+                                *(Nama produk wajib diisi)
+                              </span>
+                            )}
+                          </div>
                           <button
                             type="button"
                             onClick={() => handleRemoveItem(item.id)}
-                            className="text-slate-500 hover:text-rose-400 p-1 flex items-center gap-1 text-xs"
+                            className="text-slate-500 hover:text-rose-400 p-1 flex items-center gap-1 text-xs transition-colors"
                           >
                             <Trash2 className="w-4 h-4" />
                             <span>Hapus Item</span>
                           </button>
                         </div>
 
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                          <div>
-                            <label className="block text-[11px] text-slate-400 mb-1">Nama Produk</label>
+                        {/* 1. Nama Produk, Material, Warna, Furing Row */}
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                          {/* Nama Produk */}
+                          <div className="space-y-1">
+                            <label className="block text-[11px] font-bold text-amber-400 uppercase tracking-wider">
+                              Nama Produk *
+                            </label>
+                            {productsMaster.length > 0 && (
+                              <select
+                                onChange={(e) => {
+                                  if (e.target.value) {
+                                    handleUpdateItem(item.id, { productName: e.target.value });
+                                  }
+                                }}
+                                className="w-full bg-slate-900 border border-slate-700 text-slate-300 text-xs rounded px-2 py-1 mb-1 focus:outline-none focus:border-amber-500"
+                              >
+                                <option value="">-- Pilih dari Master Produk --</option>
+                                {productsMaster.map(p => (
+                                  <option key={p.id} value={p.name}>{p.name} ({p.category})</option>
+                                ))}
+                              </select>
+                            )}
                             <input
                               type="text"
+                              required
+                              placeholder="Ketik Nama Produk (misal: Wearpack, Kaos Polo, Kemeja)"
                               value={item.productName}
                               onChange={(e) => handleUpdateItem(item.id, { productName: e.target.value })}
-                              className="w-full bg-slate-900 border border-slate-700 text-white text-xs rounded px-2.5 py-1.5 focus:outline-none"
+                              className="w-full bg-slate-900 border border-slate-700 text-white text-xs rounded px-2.5 py-1.5 focus:outline-none focus:border-amber-500 font-semibold"
                             />
                           </div>
 
-                          <div>
-                            <label className="block text-[11px] text-slate-400 mb-1">Spesifikasi Bahan / Material</label>
+                          {/* Bahan / Material */}
+                          <div className="space-y-1">
+                            <label className="block text-[11px] font-bold text-slate-300 uppercase tracking-wider">
+                              Spesifikasi Bahan / Material
+                            </label>
+                            {inventory.length > 0 && (
+                              <select
+                                onChange={(e) => {
+                                  if (e.target.value) {
+                                    handleUpdateItem(item.id, { material: e.target.value });
+                                  }
+                                }}
+                                className="w-full bg-slate-900 border border-slate-700 text-slate-300 text-xs rounded px-2 py-1 mb-1 focus:outline-none focus:border-amber-500"
+                              >
+                                <option value="">-- Pilih dari Stok Bahan --</option>
+                                {inventory.map(inv => (
+                                  <option key={inv.id} value={inv.materialName}>
+                                    {inv.materialName} (Stok: {inv.currentStock} {inv.unit})
+                                  </option>
+                                ))}
+                              </select>
+                            )}
                             <input
                               type="text"
+                              placeholder="Ketik Spesifikasi Bahan (misal: American Drill 1919)"
                               value={item.material}
                               onChange={(e) => handleUpdateItem(item.id, { material: e.target.value })}
-                              className="w-full bg-slate-900 border border-slate-700 text-white text-xs rounded px-2.5 py-1.5 focus:outline-none"
+                              className="w-full bg-slate-900 border border-slate-700 text-white text-xs rounded px-2.5 py-1.5 focus:outline-none focus:border-amber-500"
                             />
                           </div>
 
-                          <div className="grid grid-cols-2 gap-2">
-                            <div>
-                              <label className="block text-[11px] text-slate-400 mb-1">
-                                Total Qty (Pcs)
-                              </label>
-                              <input
-                                type="number"
-                                min={1}
-                                value={item.qty}
-                                onChange={(e) => handleUpdateItem(item.id, { qty: Number(e.target.value) })}
-                                className="w-full bg-slate-900 border border-slate-700 text-amber-300 font-bold text-xs rounded px-2.5 py-1.5 focus:outline-none"
-                              />
-                            </div>
-                            <div>
-                              <label className="block text-[11px] text-slate-400 mb-1">Harga Satuan (Rp)</label>
-                              <input
-                                type="number"
-                                value={item.unitPrice}
-                                onChange={(e) => handleUpdateItem(item.id, { unitPrice: Number(e.target.value) })}
-                                className="w-full bg-slate-900 border border-slate-700 text-white text-xs rounded px-2.5 py-1.5 focus:outline-none"
-                              />
+                          {/* Warna / Kode Warna */}
+                          <div className="space-y-1">
+                            <label className="block text-[11px] font-bold text-slate-300 uppercase tracking-wider flex items-center gap-1">
+                              <Palette className="w-3.5 h-3.5 text-amber-400" />
+                              Warna / Kode Warna
+                            </label>
+                            <input
+                              type="text"
+                              placeholder="Warna (misal: Hitam Jetblack, Navy 08, Maroon)"
+                              value={item.color || ''}
+                              onChange={(e) => handleUpdateItem(item.id, { color: e.target.value })}
+                              className="w-full bg-slate-900 border border-slate-700 text-white text-xs rounded px-2.5 py-1.5 focus:outline-none focus:border-amber-500"
+                            />
+                          </div>
+
+                          {/* Toggle Furing (YES / NO) */}
+                          <div className="space-y-1">
+                            <label className="block text-[11px] font-bold text-slate-300 uppercase tracking-wider flex items-center gap-1">
+                              <Layers className="w-3.5 h-3.5 text-amber-400" />
+                              Lapisan Furing / Inner
+                            </label>
+                            <div className="flex items-center gap-1 pt-0.5">
+                              <button
+                                type="button"
+                                onClick={() => handleUpdateItem(item.id, { furing: false })}
+                                className={`flex-1 py-1.5 text-xs font-bold rounded-lg border transition-all ${
+                                  !item.furing
+                                    ? 'bg-slate-800 text-slate-300 border-slate-600 shadow-sm'
+                                    : 'bg-slate-950 text-slate-500 border-slate-800 hover:border-slate-700'
+                                }`}
+                              >
+                                Tanpa Furing
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleUpdateItem(item.id, { furing: true })}
+                                className={`flex-1 py-1.5 text-xs font-bold rounded-lg border transition-all flex items-center justify-center gap-1 ${
+                                  item.furing
+                                    ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/50 shadow-sm'
+                                    : 'bg-slate-950 text-slate-500 border-slate-800 hover:border-slate-700'
+                                }`}
+                              >
+                                <Check className="w-3.5 h-3.5 text-emerald-400" />
+                                Ada Furing
+                              </button>
                             </div>
                           </div>
                         </div>
 
-                        {/* REVISI 1: MENU CEPAT SIZE S - 5XL + UKURAN KHUSUS */}
-                        <div className="bg-slate-900/90 p-3.5 rounded-xl border border-slate-800 space-y-3">
-                          <div className="flex flex-wrap items-center justify-between gap-2">
+                        {/* 2. FRIENDLY TOGGLES: JENIS SABLON & BORDIR */}
+                        <div className="bg-slate-900/90 p-3 rounded-xl border border-slate-800 space-y-3">
+                          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 pb-2">
                             <label className="text-[11px] font-bold text-amber-400 uppercase tracking-wider flex items-center gap-1.5">
-                              <Ruler className="w-3.5 h-3.5" />
-                              Rincian Ukuran Produk (Standard S-5XL & Khusus):
+                              <Scissors className="w-3.5 h-3.5" />
+                              Pilihan Dekorasi (Sablon / Bordir Toggle):
                             </label>
-                            <span className="text-[11px] text-slate-400 font-mono">
-                              Subtotal Ukuran: <strong className="text-white font-bold">{totalSizeQty} Pcs</strong>
-                            </span>
+                            {/* Preset Quick Combo Buttons */}
+                            <div className="flex flex-wrap items-center gap-1 text-[10px]">
+                              <span className="text-slate-500 font-semibold">Preset Cepat:</span>
+                              <button
+                                type="button"
+                                onClick={() => handleUpdateItem(item.id, { sablonType: 'Sablon DTF Premium', embroideryType: 'Tanpa Bordir' })}
+                                className="px-2 py-0.5 bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/30 rounded transition-colors"
+                              >
+                                ✨ Hanya Sablon
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleUpdateItem(item.id, { sablonType: 'Tanpa Sablon', embroideryType: 'Bordir Komputer Dada' })}
+                                className="px-2 py-0.5 bg-blue-500/10 hover:bg-blue-500/20 text-blue-300 border border-blue-500/30 rounded transition-colors"
+                              >
+                                🧵 Hanya Bordir
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleUpdateItem(item.id, { sablonType: 'Sablon DTF Premium', embroideryType: 'Bordir Komputer Dada' })}
+                                className="px-2 py-0.5 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 rounded transition-colors"
+                              >
+                                ⚡ Sablon + Bordir
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleUpdateItem(item.id, { sablonType: 'Tanpa Sablon', embroideryType: 'Tanpa Bordir' })}
+                                className="px-2 py-0.5 bg-slate-800 hover:bg-slate-700 text-slate-400 border border-slate-700 rounded transition-colors"
+                              >
+                                🚫 Tanpa Dekorasi
+                              </button>
+                            </div>
                           </div>
 
-                          {/* Quick Size Preset Buttons */}
-                          <div className="flex flex-wrap gap-1.5">
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                            {/* TOGGLE SABLON */}
+                            <div className={`p-2.5 rounded-xl border transition-all ${
+                              isSablonActive ? 'bg-amber-500/10 border-amber-500/40' : 'bg-slate-950 border-slate-800'
+                            }`}>
+                              <div className="flex items-center justify-between mb-2">
+                                <span className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
+                                  <span>✨ Sablon</span>
+                                  {isSablonActive && <span className="text-[10px] bg-amber-500 text-slate-950 font-black px-1.5 rounded-full">AKTIF</span>}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => handleUpdateItem(item.id, {
+                                    sablonType: isSablonActive ? 'Tanpa Sablon' : 'Sablon DTF Premium'
+                                  })}
+                                  className={`px-3 py-1 text-xs font-bold rounded-lg border transition-all ${
+                                    isSablonActive
+                                      ? 'bg-amber-500 text-slate-950 border-amber-400 shadow-sm'
+                                      : 'bg-slate-800 text-slate-400 border-slate-700 hover:text-white'
+                                  }`}
+                                >
+                                  {isSablonActive ? 'ON' : 'OFF'}
+                                </button>
+                              </div>
+
+                              {isSablonActive && (
+                                <div className="space-y-2 pt-1 animate-fadeIn">
+                                  <div className="flex flex-wrap gap-1 text-[10px]">
+                                    {['Sablon DTF Premium', 'Plastisol', 'Rubber', 'Discharge', 'Sublim', 'Polyflex'].map((p) => (
+                                      <button
+                                        key={p}
+                                        type="button"
+                                        onClick={() => handleUpdateItem(item.id, { sablonType: p })}
+                                        className={`px-2 py-0.5 rounded border transition-colors ${
+                                          item.sablonType === p
+                                            ? 'bg-amber-500 text-slate-950 font-bold border-amber-400'
+                                            : 'bg-slate-900 text-slate-300 border-slate-700 hover:border-amber-500/50'
+                                        }`}
+                                      >
+                                        {p}
+                                      </button>
+                                    ))}
+                                  </div>
+                                  <input
+                                    type="text"
+                                    placeholder="Detail Spesifikasi Sablon"
+                                    value={item.sablonType}
+                                    onChange={(e) => handleUpdateItem(item.id, { sablonType: e.target.value })}
+                                    className="w-full bg-slate-900 border border-slate-700 text-white text-xs rounded px-2.5 py-1.5 focus:outline-none focus:border-amber-500"
+                                  />
+                                </div>
+                              )}
+                            </div>
+
+                            {/* TOGGLE BORDIR */}
+                            <div className={`p-2.5 rounded-xl border transition-all ${
+                              isBordirActive ? 'bg-blue-500/10 border-blue-500/40' : 'bg-slate-950 border-slate-800'
+                            }`}>
+                              <div className="flex items-center justify-between mb-2">
+                                <span className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
+                                  <span>🧵 Bordir Komputer</span>
+                                  {isBordirActive && <span className="text-[10px] bg-blue-500 text-white font-black px-1.5 rounded-full">AKTIF</span>}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => handleUpdateItem(item.id, {
+                                    embroideryType: isBordirActive ? 'Tanpa Bordir' : 'Bordir Komputer Dada'
+                                  })}
+                                  className={`px-3 py-1 text-xs font-bold rounded-lg border transition-all ${
+                                    isBordirActive
+                                      ? 'bg-blue-500 text-white border-blue-400 shadow-sm'
+                                      : 'bg-slate-800 text-slate-400 border-slate-700 hover:text-white'
+                                  }`}
+                                >
+                                  {isBordirActive ? 'ON' : 'OFF'}
+                                </button>
+                              </div>
+
+                              {isBordirActive && (
+                                <div className="space-y-2 pt-1 animate-fadeIn">
+                                  <div className="flex flex-wrap gap-1 text-[10px]">
+                                    {['Bordir Komputer Dada', 'Bordir Komputer Lengan', 'Bordir Punggung', 'Bordir Bendera/Patch'].map((p) => (
+                                      <button
+                                        key={p}
+                                        type="button"
+                                        onClick={() => handleUpdateItem(item.id, { embroideryType: p })}
+                                        className={`px-2 py-0.5 rounded border transition-colors ${
+                                          item.embroideryType === p
+                                            ? 'bg-blue-500 text-white font-bold border-blue-400'
+                                            : 'bg-slate-900 text-slate-300 border-slate-700 hover:border-blue-500/50'
+                                        }`}
+                                      >
+                                        {p}
+                                      </button>
+                                    ))}
+                                  </div>
+                                  <input
+                                    type="text"
+                                    placeholder="Detail Spesifikasi Bordir"
+                                    value={item.embroideryType}
+                                    onChange={(e) => handleUpdateItem(item.id, { embroideryType: e.target.value })}
+                                    className="w-full bg-slate-900 border border-slate-700 text-white text-xs rounded px-2.5 py-1.5 focus:outline-none focus:border-amber-500"
+                                  />
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* 3. MENU CEPAT SIZE S - 5XL (HIGHLY RESPONSIVE & EASY CLICKS) */}
+                        <div className="bg-slate-900/90 p-3.5 rounded-xl border border-slate-800 space-y-3">
+                          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 pb-2">
+                            <label className="text-[11px] font-bold text-amber-400 uppercase tracking-wider flex items-center gap-1.5">
+                              <Ruler className="w-3.5 h-3.5" />
+                              Rincian Ukuran Produk (S s/d 5XL):
+                            </label>
+                            <div className="flex items-center gap-3">
+                              <span className="text-xs text-slate-300 font-mono">
+                                Total Pcs dari Ukuran: <strong className="text-amber-300 font-bold text-sm">{totalSizeQty} Pcs</strong>
+                              </span>
+                            </div>
+                          </div>
+
+                          {/* Standard Size Cards (S to 5XL) */}
+                          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2">
                             {STANDARD_SIZES.map((sz) => {
                               const currentVal = item.sizes?.[sz] || 0;
                               const isActive = currentVal > 0;
+
                               return (
-                                <button
-                                  key={sz}
-                                  type="button"
-                                  onClick={() => {
-                                    const nextVal = currentVal > 0 ? 0 : 10;
-                                    handleSizeQtyChange(item.id, sz, nextVal);
-                                  }}
-                                  className={`px-2.5 py-1 text-xs rounded-lg font-mono font-bold transition-all flex items-center gap-1 border ${
-                                    isActive
-                                      ? 'bg-amber-500/20 text-amber-300 border-amber-500/50 shadow-sm'
-                                      : 'bg-slate-950 text-slate-400 border-slate-800 hover:border-slate-700 hover:text-slate-200'
+                                <div 
+                                  key={sz} 
+                                  className={`p-2 rounded-xl border transition-all flex flex-col justify-between ${
+                                    isActive 
+                                      ? 'bg-amber-500/10 border-amber-500/50 shadow-sm' 
+                                      : 'bg-slate-950 border-slate-800'
                                   }`}
                                 >
-                                  <span>{sz}</span>
-                                  {currentVal > 0 && (
-                                    <span className="bg-amber-500 text-slate-950 px-1.5 py-0.2 rounded-full text-[10px] font-black">
-                                      {currentVal}
+                                  <div className="flex items-center justify-between mb-1.5">
+                                    <span className={`text-xs font-mono font-bold ${isActive ? 'text-amber-300' : 'text-slate-400'}`}>
+                                      {sz}
                                     </span>
-                                  )}
-                                </button>
+                                    {isActive && (
+                                      <span className="bg-amber-500 text-slate-950 text-[10px] font-black px-1.5 rounded-full">
+                                        {currentVal}
+                                      </span>
+                                    )}
+                                  </div>
+
+                                  {/* Quick Stepper (- / +) */}
+                                  <div className="flex items-center gap-1">
+                                    <button
+                                      type="button"
+                                      onClick={() => handleSizeQtyChange(item.id, sz, Math.max(0, currentVal - 1))}
+                                      className="w-6 h-6 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded flex items-center justify-center font-bold text-xs shrink-0"
+                                      title={`Kurangi 1 ${sz}`}
+                                    >
+                                      <Minus className="w-3 h-3" />
+                                    </button>
+                                    <input
+                                      type="number"
+                                      min={0}
+                                      placeholder="0"
+                                      value={item.sizes?.[sz] !== undefined && item.sizes[sz] > 0 ? item.sizes[sz] : ''}
+                                      onChange={(e) => {
+                                        const val = parseInt(e.target.value) || 0;
+                                        handleSizeQtyChange(item.id, sz, val);
+                                      }}
+                                      className="w-full bg-slate-900 border border-slate-700 text-amber-300 text-xs font-mono font-bold text-center rounded py-1 focus:outline-none focus:border-amber-500"
+                                    />
+                                    <button
+                                      type="button"
+                                      onClick={() => handleSizeQtyChange(item.id, sz, currentVal + 1)}
+                                      className="w-6 h-6 bg-slate-800 hover:bg-slate-700 text-amber-400 rounded flex items-center justify-center font-bold text-xs shrink-0"
+                                      title={`Tambah 1 ${sz}`}
+                                    >
+                                      <Plus className="w-3 h-3" />
+                                    </button>
+                                  </div>
+
+                                  {/* Quick Increment Pill */}
+                                  <div className="flex items-center justify-center gap-1 mt-1.5">
+                                    <button
+                                      type="button"
+                                      onClick={() => handleSizeQtyChange(item.id, sz, currentVal + 5)}
+                                      className="text-[9px] font-mono bg-slate-900 hover:bg-amber-500/20 text-slate-400 hover:text-amber-300 px-1 py-0.5 rounded border border-slate-800"
+                                    >
+                                      +5
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleSizeQtyChange(item.id, sz, currentVal + 10)}
+                                      className="text-[9px] font-mono bg-slate-900 hover:bg-amber-500/20 text-slate-400 hover:text-amber-300 px-1 py-0.5 rounded border border-slate-800"
+                                    >
+                                      +10
+                                    </button>
+                                  </div>
+                                </div>
                               );
                             })}
                           </div>
 
-                          {/* Individual Input Boxes for All Standard Sizes */}
-                          <div className="grid grid-cols-4 sm:grid-cols-8 gap-1.5 pt-1">
-                            {STANDARD_SIZES.map((sz) => (
-                              <div key={sz} className="bg-slate-950 p-1.5 rounded-lg border border-slate-800 text-center">
-                                <span className="block text-[10px] font-mono font-bold text-slate-400 mb-1">{sz}</span>
-                                <input
-                                  type="number"
-                                  min={0}
-                                  placeholder="0"
-                                  value={item.sizes?.[sz] !== undefined ? item.sizes[sz] : ''}
-                                  onChange={(e) => {
-                                    const val = parseInt(e.target.value) || 0;
-                                    handleSizeQtyChange(item.id, sz, val);
-                                  }}
-                                  className="w-full bg-slate-900 border border-slate-700 text-amber-300 text-xs font-mono font-bold text-center rounded py-1 focus:outline-none focus:border-amber-500"
-                                />
-                              </div>
-                            ))}
-                          </div>
-
-                          {/* Custom Sizes Active List Display */}
+                          {/* Custom Sizes Active List */}
                           {customSizesInItem.length > 0 && (
                             <div className="pt-2 border-t border-slate-800/80 space-y-2">
-                              <div className="flex items-center justify-between">
-                                <span className="text-[11px] font-bold text-amber-300 uppercase tracking-wider flex items-center gap-1">
-                                  <Check className="w-3.5 h-3.5 text-amber-400" /> Ukuran Khusus Tambahan:
-                                </span>
-                                <span className="text-[10px] text-slate-400 font-mono">
-                                  {customSizesInItem.length} Jenis Ukuran Khusus
-                                </span>
-                              </div>
+                              <span className="text-[11px] font-bold text-amber-300 uppercase tracking-wider flex items-center gap-1">
+                                <Check className="w-3.5 h-3.5 text-amber-400" /> Ukuran Khusus Tambahan:
+                              </span>
                               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                                 {customSizesInItem.map((sz) => (
                                   <div key={sz} className="bg-amber-500/10 border border-amber-500/30 p-2 rounded-xl flex items-center justify-between gap-2 shadow-sm">
@@ -1074,14 +1342,14 @@ export const QuotationModule: React.FC<{ onNavigateToSO?: () => void }> = ({ onN
                             </div>
                           )}
 
-                          {/* Custom Size Input Row & Preset Suggestion Chips */}
+                          {/* Custom Size Input Row & Suggestions */}
                           <div className="pt-2 border-t border-slate-800/80 space-y-2">
                             <div className="flex flex-wrap items-center gap-2">
                               <span className="text-[11px] font-semibold text-slate-300 shrink-0">Tambah Ukuran Khusus:</span>
                               <div className="flex items-center gap-1.5 flex-1 min-w-[200px]">
                                 <input
                                   type="text"
-                                  placeholder="Misal: 6XL, All Size, XXS, 7XL"
+                                  placeholder="Misal: 6XL, All Size, XXS, 7XL, Jumbo"
                                   value={customSizeInput[item.id] || ''}
                                   onChange={(e) => setCustomSizeInput(prev => ({ ...prev, [item.id]: e.target.value }))}
                                   onKeyDown={(e) => {
@@ -1118,32 +1386,50 @@ export const QuotationModule: React.FC<{ onNavigateToSO?: () => void }> = ({ onN
                           </div>
                         </div>
 
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        {/* 4. TOTAL QTY (PCS) & HARGA SATUAN (RP) */}
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-slate-900/60 p-3 rounded-xl border border-slate-800">
                           <div>
-                            <label className="block text-[11px] text-slate-400 mb-1">Jenis Sablon</label>
+                            <label className="block text-[11px] font-bold text-amber-400 mb-1">
+                              Total Qty Order (Pcs)
+                            </label>
                             <input
-                              type="text"
-                              placeholder="Plastisol / DTF Premium / Tanpa Sablon"
-                              value={item.sablonType}
-                              onChange={(e) => handleUpdateItem(item.id, { sablonType: e.target.value })}
-                              className="w-full bg-slate-900 border border-slate-700 text-white text-xs rounded px-2.5 py-1.5 focus:outline-none"
+                              type="number"
+                              min={0}
+                              placeholder="0"
+                              value={item.qty > 0 ? item.qty : ''}
+                              onChange={(e) => handleUpdateItem(item.id, { qty: Number(e.target.value) })}
+                              className="w-full bg-slate-950 border border-slate-700 text-amber-300 font-bold text-xs rounded px-2.5 py-1.5 focus:outline-none focus:border-amber-500"
                             />
+                            <p className="text-[10px] text-slate-400 mt-0.5">
+                              *Otomatis terisi dari subtotal ukuran
+                            </p>
                           </div>
-                          <div>
-                            <label className="block text-[11px] text-slate-400 mb-1">Jenis Bordir</label>
-                            <input
-                              type="text"
-                              placeholder="Bordir Komputer Dada & Lengan / Tanpa Bordir"
-                              value={item.embroideryType}
-                              onChange={(e) => handleUpdateItem(item.id, { embroideryType: e.target.value })}
-                              className="w-full bg-slate-900 border border-slate-700 text-white text-xs rounded px-2.5 py-1.5 focus:outline-none"
-                            />
-                          </div>
-                        </div>
 
-                        <div className="flex items-center justify-between pt-2 border-t border-slate-800 text-xs">
-                          <span className="text-slate-400">Total Subharga Item ({item.qty} pcs):</span>
-                          <span className="font-bold text-amber-400 text-sm">{formatIDR(item.totalPrice)}</span>
+                          <div>
+                            <label className="block text-[11px] font-bold text-slate-300 mb-1">
+                              Harga Satuan (Rp)
+                            </label>
+                            <input
+                              type="number"
+                              min={0}
+                              placeholder="0"
+                              value={item.unitPrice > 0 ? item.unitPrice : ''}
+                              onChange={(e) => handleUpdateItem(item.id, { unitPrice: Number(e.target.value) })}
+                              className="w-full bg-slate-950 border border-slate-700 text-white font-bold text-xs rounded px-2.5 py-1.5 focus:outline-none focus:border-amber-500"
+                            />
+                            <p className="text-[10px] text-slate-400 mt-0.5">
+                              Pcs × Harga Satuan
+                            </p>
+                          </div>
+
+                          <div>
+                            <label className="block text-[11px] font-bold text-slate-400 mb-1">
+                              Subtotal Item Harga
+                            </label>
+                            <div className="w-full bg-slate-950 border border-slate-800 text-amber-400 font-black text-sm rounded px-2.5 py-1.5">
+                              {formatIDR(item.totalPrice)}
+                            </div>
+                          </div>
                         </div>
 
                       </div>
