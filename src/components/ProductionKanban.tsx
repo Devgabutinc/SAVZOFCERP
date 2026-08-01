@@ -310,7 +310,7 @@ export const ProductionKanban: React.FC = () => {
     reader.onload = async (e) => {
       if (e.target?.result) {
         const compressed = await compressBase64Image(e.target.result as string, 1000, 1000, 0.7);
-        const existingPhotos = proj.photoUrls || [];
+        const existingPhotos = (proj as any).photoUrls || [];
         const updatedPhotos = [compressed, ...existingPhotos];
         const stageObj = kanbanStages.find(s => s.id === proj.kanbanStageId);
         const stageName = stageObj?.name || 'Proses Produksi';

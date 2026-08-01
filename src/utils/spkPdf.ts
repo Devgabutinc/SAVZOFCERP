@@ -1,28 +1,32 @@
 import { jsPDF } from 'jspdf';
 import { SPK } from '../types';
-import { SAVZ_LOGO_BASE64 } from './logoBase64';
+import { getCompanyProfile } from './companyProfile';
 
 export const generateSPKPDFDoc = (spk: SPK) => {
   const doc = new jsPDF();
+  const profile = getCompanyProfile();
 
   // Header Banner
   doc.setFillColor(15, 23, 42);
   doc.rect(0, 0, 210, 38, 'F');
 
   // Draw Brand Logo Badge
-  try {
-    doc.addImage(SAVZ_LOGO_BASE64, 'JPEG', 12, 4, 30, 30);
-  } catch (e) {
-    console.warn('Logo render error in SPK PDF:', e);
+  if (profile.logoUrl) {
+    try {
+      const imgType = profile.logoUrl.includes('png') ? 'PNG' : 'JPEG';
+      doc.addImage(profile.logoUrl, imgType, 12, 4, 30, 30);
+    } catch (e) {
+      console.warn('Logo render error in SPK PDF:', e);
+    }
   }
 
   doc.setTextColor(255, 255, 255);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(20);
-  doc.text('savz.ofc', 46, 17);
+  doc.text(profile.companyName || 'savz.ofc', 46, 17);
   doc.setFontSize(9.5);
   doc.setFont('helvetica', 'normal');
-  doc.text('Your Solution For Every Custom Need', 46, 23);
+  doc.text(profile.tagline || 'Your Solution For Every Custom Need', 46, 23);
 
   doc.setFontSize(13);
   doc.setFont('helvetica', 'bold');
@@ -175,7 +179,7 @@ export const generateSPKPDFDoc = (spk: SPK) => {
   doc.setFontSize(8);
   doc.setFont('helvetica', 'bold');
   doc.setTextColor(225, 29, 72); // rose red
-  doc.text('RAHASIA & HANYA UNTUK VENDOR RESMI savz.ofc. HARAP JAGA KERAHASIAAN DESAIN KLIEN.', 15, 276);
+  doc.text(`RAHASIA & HANYA UNTUK VENDOR RESMI ${profile.companyName.toUpperCase()}. HARAP JAGA KERAHASIAAN DESAIN KLIEN.`, 15, 276);
 
   // Footer on all pages
   const totalPages = (doc as any).internal.getNumberOfPages();
@@ -189,7 +193,7 @@ export const generateSPKPDFDoc = (spk: SPK) => {
     doc.setFont('helvetica', 'bold');
     doc.setTextColor(100, 116, 139);
     doc.text(
-      '@savz.ofc | @savz.custom | https://linktr.ee/savz.ofc | Your Solution For Every Custom Need',
+      profile.pdfFooterText || `${profile.companyName} | ${profile.tagline}`,
       105,
       287,
       { align: 'center' }

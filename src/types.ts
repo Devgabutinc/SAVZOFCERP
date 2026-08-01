@@ -1,3 +1,18 @@
+export interface CompanyProfile {
+  companyName: string;
+  tagline: string;
+  workshopAddress: string;
+  phone: string;
+  email: string;
+  websiteLinktree?: string;
+  logoUrl: string;
+  signatureUrl?: string;
+  signatureName?: string;
+  signatureTitle?: string;
+  bankDetails?: string;
+  pdfFooterText?: string;
+}
+
 export type OrderStatus = 
   | 'Quotation' 
   | 'Deal' 

@@ -5,19 +5,21 @@ import {
   Users, 
   LogOut, 
   Menu,
-  MessageSquare
+  Store
 } from 'lucide-react';
 import { UserRole } from '../types';
 
 interface HeaderProps {
   onOpenSearchModal: () => void;
   onOpenMasterAccountsModal: () => void;
+  onOpenCompanyProfileModal?: () => void;
   onToggleMobileMenu?: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({ 
   onOpenSearchModal,
   onOpenMasterAccountsModal,
+  onOpenCompanyProfileModal,
   onToggleMobileMenu
 }) => {
   const { 
@@ -114,6 +116,18 @@ export const Header: React.FC<HeaderProps> = ({
                 </p>
               </div>
             </div>
+          )}
+
+          {/* Konfigurasi Toko Button (Owner & Finance Only) */}
+          {(currentUser?.role === 'Owner' || currentUser?.role === 'Finance') && onOpenCompanyProfileModal && (
+            <button
+              onClick={onOpenCompanyProfileModal}
+              className="flex items-center gap-1.5 bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/30 px-2.5 py-1.5 rounded-xl text-xs font-bold transition-all shadow-sm"
+              title="Atur Logo, Nama Perusahaan, Alamat, Kontak & TTD Toko"
+            >
+              <Store className="w-4 h-4 text-amber-400 shrink-0" />
+              <span className="hidden md:inline">Konfig Toko</span>
+            </button>
           )}
 
           {/* Master Akun Button (Owner & Finance Only) */}

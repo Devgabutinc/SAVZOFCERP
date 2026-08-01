@@ -29,8 +29,11 @@ import {
   TransactionCategory,
   FixedAsset,
   DebtItem,
+  CompanyProfile,
+  ProgressLog,
   isIncomeTransaction
 } from '../types';
+import { getCompanyProfile, saveCompanyProfile } from '../utils/companyProfile';
 import { generateSPKPDFDataUri, getSPKShareableUrl } from '../utils/spkPdf';
 import { compressBase64Image } from '../utils/imageCompressor';
 
@@ -75,6 +78,8 @@ interface ERPContextType {
   searchQuery: string;
   setSearchQuery: (query: string) => void;
   isFirebaseOnline: boolean;
+  companyProfile: CompanyProfile;
+  updateCompanyProfile: (profile: CompanyProfile) => void;
 
   // Fixed Assets Management (Mesin & Peralatan)
   addFixedAsset: (asset: Omit<FixedAsset, 'id'>, recordTransaction?: boolean, paymentAccount?: string) => Promise<FixedAsset>;
@@ -234,6 +239,27 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [activeVendorId, setActiveVendorId] = useState<string>('vendor-jahit-a');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [isFirebaseOnline, setIsFirebaseOnline] = useState<boolean>(true);
+
+  const [companyProfile, setCompanyProfileState] = useState<CompanyProfile>(() => getCompanyProfile());
+
+  useEffect(() => {
+    const handleProfileUpdate = (e: any) => {
+      if (e.detail) {
+        setCompanyProfileState(e.detail);
+      } else {
+        setCompanyProfileState(getCompanyProfile());
+      }
+    };
+    window.addEventListener('savz_company_profile_updated', handleProfileUpdate);
+    return () => {
+      window.removeEventListener('savz_company_profile_updated', handleProfileUpdate);
+    };
+  }, []);
+
+  const updateCompanyProfile = (newProfile: CompanyProfile) => {
+    saveCompanyProfile(newProfile);
+    setCompanyProfileState(newProfile);
+  };
 
   const logoutUser = () => {
     setCurrentUser(null);
@@ -1374,6 +1400,8 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         searchQuery,
         setSearchQuery,
         isFirebaseOnline,
+        companyProfile,
+        updateCompanyProfile,
 
         addFixedAsset,
         updateFixedAsset,

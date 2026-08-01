@@ -24,7 +24,7 @@ import {
   Minus
 } from 'lucide-react';
 import { jsPDF } from 'jspdf';
-import { SAVZ_LOGO_BASE64 } from '../utils/logoBase64';
+import { getCompanyProfile } from '../utils/companyProfile';
 
 const STANDARD_SIZES = ['S', 'M', 'L', 'XL', 'XXL', '3XL', '4XL', '5XL'];
 
@@ -353,25 +353,29 @@ export const QuotationModule: React.FC<{ onNavigateToSO?: () => void }> = ({ onN
   // Generate PDF document using jsPDF
   const generatePDF = (proj: Project) => {
     const doc = new jsPDF();
+    const profile = getCompanyProfile();
     
     // Header Banner
     doc.setFillColor(15, 23, 42); // slate-900
     doc.rect(0, 0, 210, 38, 'F');
 
     // Draw Brand Logo Badge
-    try {
-      doc.addImage(SAVZ_LOGO_BASE64, 'JPEG', 12, 4, 30, 30);
-    } catch (e) {
-      console.warn('Logo render error in Quotation PDF:', e);
+    if (profile.logoUrl) {
+      try {
+        const format = profile.logoUrl.includes('png') ? 'PNG' : 'JPEG';
+        doc.addImage(profile.logoUrl, format, 12, 4, 30, 30);
+      } catch (e) {
+        console.warn('Logo render error in Quotation PDF:', e);
+      }
     }
 
     doc.setTextColor(255, 255, 255);
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(20);
-    doc.text('savz.ofc', 46, 17);
+    doc.text(profile.companyName || 'savz.ofc', 46, 17);
     doc.setFontSize(9.5);
     doc.setFont('helvetica', 'normal');
-    doc.text('Your Solution For Every Custom Need', 46, 23);
+    doc.text(profile.tagline || 'Your Solution For Every Custom Need', 46, 23);
 
     doc.setFontSize(14);
     doc.setFont('helvetica', 'bold');
@@ -609,7 +613,7 @@ export const QuotationModule: React.FC<{ onNavigateToSO?: () => void }> = ({ onN
       doc.setFont('helvetica', 'bold');
       doc.setTextColor(100, 116, 139);
       doc.text(
-        '@savz.ofc | @savz.custom | https://linktr.ee/savz.ofc | Your Solution For Every Custom Need',
+        profile.pdfFooterText || `${profile.companyName} | ${profile.tagline}`,
         105,
         287,
         { align: 'center' }

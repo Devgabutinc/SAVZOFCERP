@@ -33,7 +33,8 @@ export const FonnteSettingsModal: React.FC<FonnteSettingsModalProps> = ({ isOpen
     const newSettings: FonnteSettings = {
       token: token.trim(),
       autoSendClientProgress,
-      autoSendVendorSPK
+      autoSendVendorSPK,
+      autoVendorDailyReminder: false
     };
     saveFonnteSettings(newSettings);
     setSavedSuccess(true);

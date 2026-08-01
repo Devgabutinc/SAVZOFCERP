@@ -3,32 +3,36 @@ import { useERP } from '../context/ERPContext';
 import { Project } from '../types';
 import { Receipt, DollarSign, Printer, CheckCircle2, Clock } from 'lucide-react';
 import { jsPDF } from 'jspdf';
-import { SAVZ_LOGO_BASE64 } from '../utils/logoBase64';
+import { getCompanyProfile } from '../utils/companyProfile';
 
 export const InvoiceModule: React.FC = () => {
   const { projects, recordDPPayment, recordFinalPayment } = useERP();
 
   const handlePrintInvoice = (p: Project, type: 'DP' | 'FINAL') => {
     const doc = new jsPDF();
+    const profile = getCompanyProfile();
 
     // Header Banner
     doc.setFillColor(15, 23, 42);
     doc.rect(0, 0, 210, 38, 'F');
 
     // Draw Brand Logo Badge
-    try {
-      doc.addImage(SAVZ_LOGO_BASE64, 'JPEG', 12, 4, 30, 30);
-    } catch (e) {
-      console.warn('Logo render error in Invoice PDF:', e);
+    if (profile.logoUrl) {
+      try {
+        const format = profile.logoUrl.includes('png') ? 'PNG' : 'JPEG';
+        doc.addImage(profile.logoUrl, format, 12, 4, 30, 30);
+      } catch (e) {
+        console.warn('Logo render error in Invoice PDF:', e);
+      }
     }
 
     doc.setTextColor(255, 255, 255);
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(20);
-    doc.text('savz.ofc', 46, 17);
+    doc.text(profile.companyName || 'savz.ofc', 46, 17);
     doc.setFontSize(9.5);
     doc.setFont('helvetica', 'normal');
-    doc.text('Your Solution For Every Custom Need', 46, 23);
+    doc.text(profile.tagline || 'Your Solution For Every Custom Need', 46, 23);
 
     const invNo = type === 'DP' ? (p.dpInvoiceNo || 'INV-DP-PENDING') : (p.finalInvoiceNo || 'INV-FULL-PENDING');
     const invTitle = type === 'DP' ? 'INVOICE DOWN PAYMENT (50%)' : 'INVOICE PELUNASAN (100%)';
@@ -73,11 +77,18 @@ export const InvoiceModule: React.FC = () => {
     // Bank Accounts
     doc.setFontSize(10);
     doc.setFont('helvetica', 'bold');
-    doc.text('Transfer Pembayaran Resmi savz.ofc:', 15, 130);
+    doc.text(`Transfer Pembayaran Resmi ${profile.companyName}:`, 15, 130);
     doc.setFont('helvetica', 'normal');
-    doc.text('• Bank SMBC : 90130469806 a.n. FAKHRI SABILLA ARBY', 15, 137);
-    doc.text('• DANA : 082111321173 a.n. FAKHRI SABILLA ARBY', 15, 144);
-    doc.text('• Bank SEABANK : 901091765539 a.n. FAKHRI SABILLA ARBY', 15, 151);
+    
+    if (profile.bankDetails) {
+      const bankLines = profile.bankDetails.split('\n');
+      bankLines.forEach((line, idx) => {
+        doc.text(line, 15, 137 + (idx * 7));
+      });
+    } else {
+      doc.text('• Bank SMBC : 90130469806 a.n. FAKHRI SABILLA ARBY', 15, 137);
+      doc.text('• DANA : 082111321173 a.n. FAKHRI SABILLA ARBY', 15, 144);
+    }
 
     // Footer
     const totalPages = (doc as any).internal.getNumberOfPages();
@@ -91,7 +102,7 @@ export const InvoiceModule: React.FC = () => {
       doc.setFont('helvetica', 'bold');
       doc.setTextColor(100, 116, 139);
       doc.text(
-        '@savz.ofc | @savz.custom | https://linktr.ee/savz.ofc | Your Solution For Every Custom Need',
+        profile.pdfFooterText || `${profile.companyName} | ${profile.tagline}`,
         105,
         287,
         { align: 'center' }

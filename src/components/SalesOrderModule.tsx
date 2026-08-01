@@ -2,7 +2,7 @@ import React from 'react';
 import { useERP } from '../context/ERPContext';
 import { ShoppingBag, ArrowRight, Printer, CheckCircle, Clock, ClipboardList, AlertCircle } from 'lucide-react';
 import { jsPDF } from 'jspdf';
-import { SAVZ_LOGO_BASE64 } from '../utils/logoBase64';
+import { getCompanyProfile } from '../utils/companyProfile';
 
 export const SalesOrderModule: React.FC<{ onNavigate: (tab: any) => void }> = ({ onNavigate }) => {
   const { projects, spks } = useERP();
@@ -15,25 +15,29 @@ export const SalesOrderModule: React.FC<{ onNavigate: (tab: any) => void }> = ({
 
   const handlePrintSOPDF = (p: any) => {
     const doc = new jsPDF();
+    const profile = getCompanyProfile();
 
     // Header Banner
     doc.setFillColor(15, 23, 42);
     doc.rect(0, 0, 210, 38, 'F');
 
     // Draw Brand Logo Badge
-    try {
-      doc.addImage(SAVZ_LOGO_BASE64, 'JPEG', 12, 4, 30, 30);
-    } catch (e) {
-      console.warn('Logo render error in SO PDF:', e);
+    if (profile.logoUrl) {
+      try {
+        const format = profile.logoUrl.includes('png') ? 'PNG' : 'JPEG';
+        doc.addImage(profile.logoUrl, format, 12, 4, 30, 30);
+      } catch (e) {
+        console.warn('Logo render error in SO PDF:', e);
+      }
     }
 
     doc.setTextColor(255, 255, 255);
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(20);
-    doc.text('savz.ofc', 46, 17);
+    doc.text(profile.companyName || 'savz.ofc', 46, 17);
     doc.setFontSize(9.5);
     doc.setFont('helvetica', 'normal');
-    doc.text('Your Solution For Every Custom Need', 46, 23);
+    doc.text(profile.tagline || 'Your Solution For Every Custom Need', 46, 23);
 
     doc.setFontSize(14);
     doc.setFont('helvetica', 'bold');
@@ -204,7 +208,7 @@ export const SalesOrderModule: React.FC<{ onNavigate: (tab: any) => void }> = ({
       doc.setFont('helvetica', 'bold');
       doc.setTextColor(100, 116, 139);
       doc.text(
-        '@savz.ofc | @savz.custom | https://linktr.ee/savz.ofc | Your Solution For Every Custom Need',
+        profile.pdfFooterText || `${profile.companyName} | ${profile.tagline}`,
         105,
         287,
         { align: 'center' }

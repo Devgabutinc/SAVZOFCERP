@@ -15,6 +15,7 @@ import {
   Users, 
   Truck,
   ExternalLink,
+  Store,
   X
 } from 'lucide-react';
 import { useERP } from '../context/ERPContext';
@@ -41,13 +42,15 @@ interface SidebarProps {
   setActiveTab: (tab: ActiveTab) => void;
   isMobileOpen?: boolean;
   onCloseMobile?: () => void;
+  onOpenCompanyProfileModal?: () => void;
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({ 
   activeTab, 
   setActiveTab,
   isMobileOpen = false,
-  onCloseMobile
+  onCloseMobile,
+  onOpenCompanyProfileModal
 }) => {
   const { userRole } = useERP();
 
@@ -114,9 +117,27 @@ export const Sidebar: React.FC<SidebarProps> = ({
         })}
       </nav>
       
-      <div className="p-3.5 border-t border-slate-800/80 bg-slate-950/60 text-[11px] text-slate-400 flex items-center gap-2">
-        <div className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></div>
-        <span className="truncate font-medium">savz.ofc ERP • Your Solution For Every Custom Need</span>
+      <div className="p-3 border-t border-slate-800/80 bg-slate-950/60 space-y-2">
+        {onOpenCompanyProfileModal && (userRole === 'Owner' || userRole === 'Finance') && (
+          <button
+            onClick={() => {
+              if (onCloseMobile) onCloseMobile();
+              onOpenCompanyProfileModal();
+            }}
+            className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold text-amber-300 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 transition-all shadow-sm"
+          >
+            <span className="flex items-center gap-2">
+              <Store className="w-4 h-4 text-amber-400" />
+              <span>Konfigurasi Toko</span>
+            </span>
+            <span className="text-[10px] font-mono bg-amber-500/20 px-1.5 py-0.5 rounded text-amber-300">PDF</span>
+          </button>
+        )}
+
+        <div className="text-[11px] text-slate-400 flex items-center gap-2">
+          <div className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></div>
+          <span className="truncate font-medium">savz.ofc ERP • Your Solution For Every Custom Need</span>
+        </div>
       </div>
     </div>
   );

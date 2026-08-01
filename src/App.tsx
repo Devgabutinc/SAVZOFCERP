@@ -19,6 +19,7 @@ import { ProgressUpdateModule } from './components/ProgressUpdateModule';
 import { PublicTrackingPortal } from './components/PublicTrackingPortal';
 import { GlobalSearchModal } from './components/GlobalSearchModal';
 import { MasterAccountsModal } from './components/MasterAccountsModal';
+import { CompanyProfileModal } from './components/CompanyProfileModal';
 import { SPKDirectViewerModal } from './components/SPKDirectViewerModal';
 import { LoginScreen } from './components/LoginScreen';
 
@@ -27,6 +28,7 @@ const MainLayout: React.FC = () => {
   const [activeTab, setActiveTab] = useState<string>('dashboard');
   const [isSearchModalOpen, setIsSearchModalOpen] = useState(false);
   const [isMasterAccountsOpen, setIsMasterAccountsOpen] = useState(false);
+  const [isCompanyProfileOpen, setIsCompanyProfileOpen] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
   // Check if URL has ?track= query for public customer tracking
@@ -73,6 +75,7 @@ const MainLayout: React.FC = () => {
       <Header 
         onOpenSearchModal={() => setIsSearchModalOpen(true)}
         onOpenMasterAccountsModal={() => setIsMasterAccountsOpen(true)}
+        onOpenCompanyProfileModal={() => setIsCompanyProfileOpen(true)}
         onToggleMobileMenu={() => setIsMobileMenuOpen(prev => !prev)}
       />
 
@@ -83,6 +86,7 @@ const MainLayout: React.FC = () => {
           setActiveTab={handleNavigate as any} 
           isMobileOpen={isMobileMenuOpen}
           onCloseMobile={() => setIsMobileMenuOpen(false)}
+          onOpenCompanyProfileModal={() => setIsCompanyProfileOpen(true)}
         />
 
         {/* Main Workspace Content Area */}
@@ -115,6 +119,11 @@ const MainLayout: React.FC = () => {
       <MasterAccountsModal
         isOpen={isMasterAccountsOpen}
         onClose={() => setIsMasterAccountsOpen(false)}
+      />
+
+      <CompanyProfileModal
+        isOpen={isCompanyProfileOpen}
+        onClose={() => setIsCompanyProfileOpen(false)}
       />
 
       <SPKDirectViewerModal />
