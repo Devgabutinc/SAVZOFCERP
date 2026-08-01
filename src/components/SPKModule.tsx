@@ -51,7 +51,8 @@ export const SPKModule: React.FC = () => {
     deleteSPK,
     updateSPKStatus,
     recordSPKPayment,
-    getAccountBalance
+    getAccountBalance,
+    companyProfile
   } = useERP();
 
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -1268,17 +1269,17 @@ export const SPKModule: React.FC = () => {
                 <div className="border-b-2 border-slate-900 pb-4 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
                   <div className="flex items-center gap-3">
                     <img
-                      src="/savz-logo.jpg"
-                      alt="savz.ofc"
+                      src={companyProfile?.logoUrl || "/savz-logo.jpg"}
+                      alt={companyProfile?.companyName || "savz.ofc"}
                       className="w-12 h-12 rounded-xl object-cover border border-slate-300 shrink-0"
                       referrerPolicy="no-referrer"
                     />
                     <div>
                       <h1 className="text-xl font-black text-slate-950 tracking-wide uppercase">
-                        savz.ofc - SURAT PERINTAH KERJA
+                        {companyProfile?.companyName || "savz.ofc"} - SURAT PERINTAH KERJA
                       </h1>
                       <p className="text-xs text-amber-700 font-bold mt-0.5">
-                        Your Solution For Every Custom Need
+                        {companyProfile?.tagline || "Your Solution For Every Custom Need"}
                       </p>
                     </div>
                   </div>
@@ -1417,15 +1418,27 @@ export const SPKModule: React.FC = () => {
                 {/* Signatures */}
                 <div className="pt-6 border-t border-slate-300 grid grid-cols-2 gap-8 text-center text-xs">
                   <div>
-                    <div className="text-slate-500 mb-12">Pemberi Kerja (SAVZ.OFC)</div>
-                    <div className="font-bold text-slate-900 border-t border-slate-400 pt-1 w-40 mx-auto">
-                      Tim Production
+                    <div className="text-slate-500 mb-2 font-medium">Pemberi Kerja ({companyProfile?.companyName || 'SAVZ.OFC'})</div>
+                    {companyProfile?.signatureUrl ? (
+                      <img src={companyProfile.signatureUrl} alt="TTD Digital" className="h-12 object-contain mx-auto my-1" />
+                    ) : (
+                      <div className="h-12"></div>
+                    )}
+                    <div className="font-bold text-slate-900 border-t border-slate-400 pt-1 w-48 mx-auto">
+                      ( {companyProfile?.signatureName || 'Fakhri Sabilla Arby'} )
+                    </div>
+                    <div className="text-[11px] text-slate-500 mt-0.5">
+                      {companyProfile?.signatureTitle || 'Owner savz.ofc'}
                     </div>
                   </div>
                   <div>
-                    <div className="text-slate-500 mb-12">Penerima Kerja (Vendor)</div>
-                    <div className="font-bold text-slate-900 border-t border-slate-400 pt-1 w-40 mx-auto">
-                      {previewingSPK.vendorName}
+                    <div className="text-slate-500 mb-2 font-medium">Penerima Kerja (Vendor)</div>
+                    <div className="h-12"></div>
+                    <div className="font-bold text-slate-900 border-t border-slate-400 pt-1 w-48 mx-auto">
+                      ( {previewingSPK.vendorName} )
+                    </div>
+                    <div className="text-[11px] text-slate-500 mt-0.5">
+                      Penanggung Jawab Vendor
                     </div>
                   </div>
                 </div>

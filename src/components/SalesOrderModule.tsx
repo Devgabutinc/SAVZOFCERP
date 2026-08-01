@@ -3,6 +3,7 @@ import { useERP } from '../context/ERPContext';
 import { ShoppingBag, ArrowRight, Printer, CheckCircle, Clock, ClipboardList, AlertCircle } from 'lucide-react';
 import { jsPDF } from 'jspdf';
 import { getCompanyProfile } from '../utils/companyProfile';
+import { renderPdfSignatureBlock } from '../utils/pdfSignature';
 
 export const SalesOrderModule: React.FC<{ onNavigate: (tab: any) => void }> = ({ onNavigate }) => {
   const { projects, spks } = useERP();
@@ -114,6 +115,11 @@ export const SalesOrderModule: React.FC<{ onNavigate: (tab: any) => void }> = ({
     } else {
       doc.text('* Status Pembayaran: Tanpa DP / Syarat Pembayaran Khusus (PT/Instansi). SPK siap terbit.', 15, y);
     }
+
+    y += 15;
+
+    // Render Digital Signature / TTD Block
+    y = renderPdfSignatureBlock(doc, profile, y, { titleText: 'Hormat Kami,' });
 
     // Render Attachment Images in Sales Order PDF if present (1 Lembar Muat Max 2 Gambar)
     if (p.attachments && p.attachments.length > 0) {

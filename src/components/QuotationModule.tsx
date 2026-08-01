@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import { jsPDF } from 'jspdf';
 import { getCompanyProfile } from '../utils/companyProfile';
+import { renderPdfSignatureBlock } from '../utils/pdfSignature';
 
 const STANDARD_SIZES = ['S', 'M', 'L', 'XL', 'XXL', '3XL', '4XL', '5XL'];
 
@@ -514,6 +515,9 @@ export const QuotationModule: React.FC<{ onNavigateToSO?: () => void }> = ({ onN
     doc.text('4. Setelah pembayaran, harap konfirmasi ke admin untuk memproses pesanan. Terima kasih!', 20, y + 27);
 
     y += 38;
+
+    // Render Digital Signature / TTD Block
+    y = renderPdfSignatureBlock(doc, profile, y, { titleText: 'Hormat Kami,' });
 
     // Render Attachment Images in PDF (1 Lembar Muat Max 2 Gambar, Lebar 180mm & Margin 15mm)
     if (proj.attachments && proj.attachments.length > 0) {

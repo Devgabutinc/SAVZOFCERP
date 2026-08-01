@@ -44,6 +44,7 @@ export const HPPCalculator: React.FC = () => {
     getProjectProfitReport, 
     getAllProjectsProfitReports, 
     addFinanceTransaction,
+    companyProfile
   } = useERP();
 
   const sheetsConfig = (useERP() as any).sheetsConfig;
@@ -1253,15 +1254,15 @@ export const HPPCalculator: React.FC = () => {
             <div className="border-b-2 border-slate-900 pb-4 flex items-center justify-between gap-4">
               <div className="flex items-center gap-3">
                 <img
-                  src="/savz-logo.jpg"
-                  alt="savz.ofc"
+                  src={companyProfile?.logoUrl || "/savz-logo.jpg"}
+                  alt={companyProfile?.companyName || "savz.ofc"}
                   className="w-12 h-12 rounded-xl object-cover border border-slate-300 shrink-0"
                   referrerPolicy="no-referrer"
                 />
                 <div>
-                  <h1 className="text-xl font-black text-slate-900 tracking-tight">savz.ofc</h1>
-                  <p className="text-xs text-amber-600 font-bold">Your Solution For Every Custom Need</p>
-                  <p className="text-[11px] text-slate-500">Workshop Konveksi, Sablon & Fabrikasi Pakaian Custom | savz.ofc@gmail.com</p>
+                  <h1 className="text-xl font-black text-slate-900 tracking-tight">{companyProfile?.companyName || "savz.ofc"}</h1>
+                  <p className="text-xs text-amber-600 font-bold">{companyProfile?.tagline || "Your Solution For Every Custom Need"}</p>
+                  <p className="text-[11px] text-slate-500">{companyProfile?.workshopAddress} | {companyProfile?.email}</p>
                 </div>
               </div>
               <div className="text-right">
@@ -1450,13 +1451,26 @@ export const HPPCalculator: React.FC = () => {
             <div className="pt-6 border-t border-slate-200 grid grid-cols-2 text-center text-xs text-slate-800">
               <div>
                 <p className="font-semibold text-slate-600">Dibuat Oleh,</p>
-                <div className="h-14"></div>
-                <p className="font-bold underline uppercase">( Manager Keuangan / Finance )</p>
+                <div className="h-12 flex items-center justify-center my-1">
+                  <span className="text-slate-400 italic text-[11px]">Tim Keuangan</span>
+                </div>
+                <p className="font-bold text-slate-900 border-t border-slate-400 pt-1 w-48 mx-auto">
+                  ( Finance Admin )
+                </p>
               </div>
               <div>
                 <p className="font-semibold text-slate-600">Disetujui Oleh,</p>
-                <div className="h-14"></div>
-                <p className="font-bold underline uppercase">( Owner / Managing Director )</p>
+                {companyProfile?.signatureUrl ? (
+                  <img src={companyProfile.signatureUrl} alt="TTD Digital" className="h-12 object-contain mx-auto my-1" />
+                ) : (
+                  <div className="h-12"></div>
+                )}
+                <p className="font-bold text-slate-900 border-t border-slate-400 pt-1 w-48 mx-auto">
+                  ( {companyProfile?.signatureName || 'Fakhri Sabilla Arby'} )
+                </p>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  {companyProfile?.signatureTitle || 'Owner savz.ofc'}
+                </p>
               </div>
             </div>
 

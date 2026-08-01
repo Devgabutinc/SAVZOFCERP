@@ -1,6 +1,7 @@
 import { jsPDF } from 'jspdf';
 import { SPK } from '../types';
 import { getCompanyProfile } from './companyProfile';
+import { renderPdfSignatureBlock } from './pdfSignature';
 
 export const generateSPKPDFDoc = (spk: SPK) => {
   const doc = new jsPDF();
@@ -89,6 +90,11 @@ export const generateSPKPDFDoc = (spk: SPK) => {
 
     y += 18;
   });
+
+  y += 10;
+
+  // Render Digital Signature / TTD Block
+  y = renderPdfSignatureBlock(doc, profile, y, { titleText: 'Diterbitkan Oleh (Produksi),' });
 
   // Render Attachment Images if present (1 Lembar Muat Max 2 Gambar, Lebar 180mm & Margin 15mm)
   if (spk.attachments && spk.attachments.length > 0) {

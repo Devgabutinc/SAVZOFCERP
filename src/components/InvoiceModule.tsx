@@ -4,6 +4,7 @@ import { Project } from '../types';
 import { Receipt, DollarSign, Printer, CheckCircle2, Clock } from 'lucide-react';
 import { jsPDF } from 'jspdf';
 import { getCompanyProfile } from '../utils/companyProfile';
+import { renderPdfSignatureBlock } from '../utils/pdfSignature';
 
 export const InvoiceModule: React.FC = () => {
   const { projects, recordDPPayment, recordFinalPayment } = useERP();
@@ -89,6 +90,9 @@ export const InvoiceModule: React.FC = () => {
       doc.text('• Bank SMBC : 90130469806 a.n. FAKHRI SABILLA ARBY', 15, 137);
       doc.text('• DANA : 082111321173 a.n. FAKHRI SABILLA ARBY', 15, 144);
     }
+
+    // Render Digital Signature / TTD Block
+    renderPdfSignatureBlock(doc, profile, 130, { titleText: 'Hormat Kami,' });
 
     // Footer
     const totalPages = (doc as any).internal.getNumberOfPages();

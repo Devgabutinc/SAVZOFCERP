@@ -52,7 +52,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onCloseMobile,
   onOpenCompanyProfileModal
 }) => {
-  const { userRole } = useERP();
+  const { userRole, companyProfile } = useERP();
 
   const menuItems = [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, roles: ['Owner', 'Finance'] },
@@ -83,7 +83,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     <div className="flex flex-col h-full bg-slate-900 border-r border-slate-800 select-none">
       <div className="p-3.5 border-b border-slate-800 flex items-center justify-between">
         <span className="text-xs font-bold text-amber-400 uppercase tracking-wider">
-          Modul Operasional savz.ofc
+          Modul Operasional {companyProfile?.companyName || 'savz.ofc'}
         </span>
         {onCloseMobile && (
           <button 
@@ -136,7 +136,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
         <div className="text-[11px] text-slate-400 flex items-center gap-2">
           <div className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></div>
-          <span className="truncate font-medium">savz.ofc ERP • Your Solution For Every Custom Need</span>
+          <span className="truncate font-medium">
+            {companyProfile?.companyName || 'savz.ofc'} ERP • {companyProfile?.tagline || 'Your Solution For Every Custom Need'}
+          </span>
         </div>
       </div>
     </div>

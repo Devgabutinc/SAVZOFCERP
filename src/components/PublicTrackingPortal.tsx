@@ -33,7 +33,7 @@ export const PublicTrackingPortal: React.FC<PublicTrackingPortalProps> = ({
   onBackToApp,
   isStandalonePublic = false
 }) => {
-  const { projects, kanbanStages } = useERP();
+  const { projects, kanbanStages, companyProfile } = useERP();
   const [searchQuery, setSearchQuery] = useState(initialSearchQuery);
   const [selectedProject, setSelectedProject] = useState<Project | null>(null);
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
@@ -135,21 +135,25 @@ export const PublicTrackingPortal: React.FC<PublicTrackingPortalProps> = ({
           
           <div className="flex items-center gap-3">
             <img 
-              src="/savz-logo.jpg" 
-              alt="savz.ofc" 
+              src={companyProfile?.logoUrl || "/savz-logo.jpg"} 
+              alt={companyProfile?.companyName || "savz.ofc"} 
               className="w-10 h-10 rounded-xl object-cover border border-amber-500/40 shadow-lg shadow-amber-500/20 shrink-0"
               referrerPolicy="no-referrer"
             />
 
             <div>
               <div className="flex items-center gap-1.5">
-                <h1 className="text-lg font-black tracking-tight text-white font-mono">savz.ofc</h1>
+                <h1 className="text-lg font-black tracking-tight text-white font-mono">
+                  {companyProfile?.companyName || "savz.ofc"}
+                </h1>
                 <span className="bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 text-[10px] font-bold px-2 py-0.5 rounded-full flex items-center gap-1">
                   <ShieldCheck className="w-3 h-3" />
                   Official Order Portal
                 </span>
               </div>
-              <p className="text-xs text-amber-400 font-medium">Your Solution For Every Custom Need</p>
+              <p className="text-xs text-amber-400 font-medium">
+                {companyProfile?.tagline || "Your Solution For Every Custom Need"}
+              </p>
             </div>
           </div>
 

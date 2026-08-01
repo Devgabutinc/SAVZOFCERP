@@ -26,7 +26,7 @@ import {
 } from 'recharts';
 
 export const Dashboard: React.FC<{ onNavigate: (tab: any) => void }> = ({ onNavigate }) => {
-  const { projects, customers, vendors, financeTransactions, getAllProjectsProfitReports } = useERP();
+  const { projects, customers, vendors, financeTransactions, getAllProjectsProfitReports, companyProfile } = useERP();
 
   const profitReports = getAllProjectsProfitReports();
 
@@ -77,13 +77,13 @@ export const Dashboard: React.FC<{ onNavigate: (tab: any) => void }> = ({ onNavi
         <div className="relative z-10 max-w-2xl">
           <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/20 text-xs font-semibold mb-3">
             <Sparkles className="w-3.5 h-3.5" />
-            <span>savz.ofc - Your Solution For Every Custom Need</span>
+            <span>{companyProfile?.companyName || 'savz.ofc'} - {companyProfile?.tagline || 'Your Solution For Every Custom Need'}</span>
           </div>
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
             Pusat Operasional & Analisa Profit Real-Time
           </h1>
           <p className="mt-2 text-sm text-slate-300 leading-relaxed">
-            Pantau arus kas, status produksi vendor, penggunaan material BOM, dan analisa profitabilitas aktual dari seluruh project konveksi SAVZ secara presisi.
+            Pantau arus kas, status produksi vendor, penggunaan material BOM, dan analisa profitabilitas aktual dari seluruh project konveksi {companyProfile?.companyName?.toUpperCase() || 'SAVZ'} secara presisi.
           </p>
         </div>
       </div>

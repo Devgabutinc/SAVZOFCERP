@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 
 export const LoginScreen: React.FC = () => {
-  const { users, setCurrentUser, addUserAccount, isFirebaseOnline } = useERP();
+  const { users, setCurrentUser, addUserAccount, isFirebaseOnline, companyProfile } = useERP();
   const [email, setEmail] = useState<string>('');
   const [password, setPassword] = useState<string>('');
   const [errorMsg, setErrorMsg] = useState<string>('');
@@ -76,13 +76,13 @@ export const LoginScreen: React.FC = () => {
         {/* Brand & Header */}
         <div className="text-center space-y-2">
           <img
-            src="/savz-logo.jpg"
-            alt="savz.ofc"
+            src={companyProfile?.logoUrl || "/savz-logo.jpg"}
+            alt={companyProfile?.companyName || "savz.ofc"}
             className="w-16 h-16 rounded-2xl object-cover border-2 border-amber-500/50 shadow-xl mx-auto mb-2"
             referrerPolicy="no-referrer"
           />
-          <h1 className="text-2xl font-black text-white tracking-tight">savz.ofc ERP</h1>
-          <p className="text-xs text-amber-400 font-bold tracking-wide">Your Solution For Every Custom Need</p>
+          <h1 className="text-2xl font-black text-white tracking-tight">{companyProfile?.companyName || "savz.ofc"} ERP</h1>
+          <p className="text-xs text-amber-400 font-bold tracking-wide">{companyProfile?.tagline || "Your Solution For Every Custom Need"}</p>
 
           <div className="pt-2 flex justify-center">
             <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-mono font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">
