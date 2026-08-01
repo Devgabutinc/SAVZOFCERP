@@ -237,19 +237,61 @@ export const PublicTrackingPortal: React.FC<PublicTrackingPortalProps> = ({
             { id: 'stage-done', name: '7. Delivery / Kirim' },
           ];
 
-          // If rawLogs is empty, construct milestone history based on effectiveStages up to selectedProject.kanbanStageId
-          let logs: ProgressLog[] = [...rawLogs];
-          if (logs.length === 0) {
-            const currentStageIdx = effectiveStages.findIndex(s => s.id === selectedProject.kanbanStageId);
-            const maxIdx = currentStageIdx >= 0 ? currentStageIdx : 0;
-            const fallbackLogs: ProgressLog[] = [];
+          // Smart log processing & deduplication
+          let logs: ProgressLog[] = [];
 
-            for (let i = maxIdx; i >= 0; i--) {
+          const currentStageIdx = effectiveStages.findIndex(s => s.id === selectedProject.kanbanStageId);
+          const safeCurrentIdx = currentStageIdx >= 0 ? currentStageIdx : 0;
+
+          if (rawLogs.length > 0) {
+            // Filter out old automated system logs for stages ahead of current stage (unless they have custom photos/notes)
+            const cleanedRawLogs = rawLogs.filter(log => {
+              const logStageIdx = effectiveStages.findIndex(stg => 
+                log.title?.includes(stg.name) || log.locationOrDept === stg.name
+              );
+              
+              const hasPhotos = log.photoUrls && log.photoUrls.length > 0;
+              const hasCustomNote = log.message && !log.message.startsWith('Status pengerjaan pesanan telah diperbarui ke tahap');
+
+              if (logStageIdx > safeCurrentIdx && !hasPhotos && !hasCustomNote) {
+                return false;
+              }
+              return true;
+            });
+
+            // Deduplicate duplicate default automated stage logs (keep the newest one for each stage)
+            const seenStageKeys = new Set<string>();
+            const deduplicatedLogs: ProgressLog[] = [];
+
+            for (const log of cleanedRawLogs) {
+              const isDefaultMessage = log.message?.startsWith('Status pengerjaan pesanan telah diperbarui ke tahap');
+              const key = `${log.title || ''}-${log.locationOrDept || ''}`;
+
+              if (isDefaultMessage) {
+                if (!seenStageKeys.has(key)) {
+                  seenStageKeys.add(key);
+                  deduplicatedLogs.push(log);
+                }
+              } else {
+                deduplicatedLogs.push(log);
+              }
+            }
+
+            logs = deduplicatedLogs;
+          }
+
+          // If logs is empty after filtering, generate clean fallback timeline up to safeCurrentIdx with staggered timestamps
+          if (logs.length === 0) {
+            const fallbackLogs: ProgressLog[] = [];
+            const baseTime = new Date(selectedProject.updatedAt || selectedProject.date || Date.now()).getTime();
+
+            for (let i = safeCurrentIdx; i >= 0; i--) {
               const stg = effectiveStages[i];
               if (stg) {
+                const staggeredTime = new Date(baseTime - (safeCurrentIdx - i) * 1800000).toISOString();
                 fallbackLogs.push({
                   id: `synth-log-${stg.id}`,
-                  timestamp: selectedProject.updatedAt || selectedProject.date || new Date().toISOString(),
+                  timestamp: staggeredTime,
                   title: `Tahap: ${stg.name}`,
                   status: i === effectiveStages.length - 1 ? 'DELIVERED' : 'IN_PRODUCTION',
                   locationOrDept: stg.name,
