@@ -26,7 +26,8 @@ import {
   MessageSquare,
   ZoomIn,
   Camera,
-  ExternalLink
+  ExternalLink,
+  Check
 } from 'lucide-react';
 import { ProjectClosingModal } from './ProjectClosingModal';
 import { MasterWorkflowModal } from './MasterWorkflowModal';
@@ -72,6 +73,16 @@ export const ProductionKanban: React.FC = () => {
   const [zoomImages, setZoomImages] = useState<ImageZoomItem[] | null>(null);
   const [zoomIndex, setZoomIndex] = useState<number>(0);
 
+  // Confirmation Modal State for Moving Stage
+  const [stageMoveConfirm, setStageMoveConfirm] = useState<{
+    projectId: string;
+    targetStageId: string;
+    proj: Project;
+    currentStageName: string;
+    targetStageName: string;
+    isForward: boolean;
+  } | null>(null);
+
   // Stage Move Handler with Strict Business Flow Validation (BOM Check & Role Security)
   const handleStageMove = (projectId: string, targetStageId: string) => {
     const proj = projects.find(p => p.id === projectId);
@@ -100,6 +111,23 @@ export const ProductionKanban: React.FC = () => {
       setBomLockAlertProject(proj);
       return;
     }
+
+    const targetStageObj = kanbanStages.find(s => s.id === targetStageId);
+    const isForward = targetStageIndex > currentStageIndex;
+
+    setStageMoveConfirm({
+      projectId,
+      targetStageId,
+      proj,
+      currentStageName: currentStageObj?.name || 'Tahap Awal',
+      targetStageName: targetStageObj?.name || 'Tahap Selanjutnya',
+      isForward
+    });
+  };
+
+  const executeStageMove = (projectId: string, targetStageId: string) => {
+    const proj = projects.find(p => p.id === projectId);
+    if (!proj) return;
 
     updateProjectKanbanStage(projectId, targetStageId);
 
@@ -133,6 +161,8 @@ export const ProductionKanban: React.FC = () => {
         console.error('Auto WA update progress error:', err);
       });
     }
+
+    setStageMoveConfirm(null);
   };
 
   // Master Schedule Modal State
@@ -1241,6 +1271,92 @@ export const ProductionKanban: React.FC = () => {
           onClose={() => setIsFonnteSettingsModalOpen(false)}
         />
       )}
+
+      {/* Stage Move Confirmation Modal */}
+      {stageMoveConfirm && (() => {
+        const fonnteSettings = getFonnteSettings();
+        const willTriggerAutoWA = fonnteSettings.autoSendClientProgress && !!stageMoveConfirm.proj.customerPhone;
+
+        return (
+          <div className="fixed inset-0 z-[100] bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4">
+            <div className="bg-slate-900 border border-slate-700/80 rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-5 animate-in fade-in zoom-in-95 duration-150">
+              <div className="flex items-start gap-4">
+                <div className={`p-3 rounded-2xl shrink-0 ${stageMoveConfirm.isForward ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20' : 'bg-amber-500/10 text-amber-400 border border-amber-500/20'}`}>
+                  <AlertTriangle className="w-7 h-7" />
+                </div>
+                <div className="space-y-1">
+                  <h3 className="text-lg font-bold text-white">Konfirmasi Perubahan Tahap Produksi</h3>
+                  <p className="text-xs text-slate-400">
+                    Apakah Anda yakin ingin {stageMoveConfirm.isForward ? 'memajukan' : 'memundurkan'} tahap pengerjaan untuk order ini?
+                  </p>
+                </div>
+              </div>
+
+              {/* Project Details & Stage Transition */}
+              <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-3">
+                <div>
+                  <span className="text-[10px] font-mono font-bold text-amber-400 uppercase">
+                    {stageMoveConfirm.proj.salesOrderNo || stageMoveConfirm.proj.quotationNo || stageMoveConfirm.proj.projectNo}
+                  </span>
+                  <h4 className="font-bold text-white text-sm">{stageMoveConfirm.proj.projectName}</h4>
+                  <p className="text-xs text-slate-400">Customer: {stageMoveConfirm.proj.customerName}</p>
+                </div>
+
+                <div className="pt-2 border-t border-slate-800/80 flex items-center justify-between text-xs">
+                  <div className="bg-slate-900 px-3 py-1.5 rounded-lg border border-slate-700/60 text-slate-300 font-medium">
+                    <span className="text-[10px] text-slate-500 block uppercase font-bold">Dari Tahap</span>
+                    {stageMoveConfirm.currentStageName}
+                  </div>
+
+                  <MoveRight className="w-5 h-5 text-amber-400 shrink-0 mx-2" />
+
+                  <div className="bg-emerald-950/40 px-3 py-1.5 rounded-lg border border-emerald-500/30 text-emerald-300 font-bold">
+                    <span className="text-[10px] text-emerald-500/80 block uppercase font-bold">Ke Tahap</span>
+                    {stageMoveConfirm.targetStageName}
+                  </div>
+                </div>
+              </div>
+
+              {/* Auto-WA Notification Notice */}
+              <div className={`p-3.5 rounded-xl border text-xs leading-relaxed flex items-start gap-2.5 ${willTriggerAutoWA ? 'bg-emerald-950/30 border-emerald-500/30 text-emerald-200' : 'bg-slate-800/60 border-slate-700/60 text-slate-300'}`}>
+                <Bot className={`w-5 h-5 shrink-0 mt-0.5 ${willTriggerAutoWA ? 'text-emerald-400' : 'text-slate-400'}`} />
+                <div>
+                  {willTriggerAutoWA ? (
+                    <>
+                      <strong className="text-emerald-400 block font-bold mb-0.5">📲 Auto-WA Customer AKTIF</strong>
+                      Update progress & link tracking publik akan <strong>langsung terkirim otomatis</strong> ke WhatsApp pelanggan (<strong>{stageMoveConfirm.proj.customerName}</strong> - {stageMoveConfirm.proj.customerPhone}) via Fonnte.
+                    </>
+                  ) : (
+                    <>
+                      <strong className="text-slate-200 block font-bold mb-0.5">ℹ️ Auto-WA Customer Non-Aktif</strong>
+                      Auto-WA tidak diaktifkan / nomor WhatsApp pelanggan belum terdaftar, sehingga tidak ada pesan otomatis yang dikirim ke pelanggan.
+                    </>
+                  )}
+                </div>
+              </div>
+
+              {/* Action Buttons */}
+              <div className="flex items-center justify-end gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setStageMoveConfirm(null)}
+                  className="px-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold rounded-xl transition-colors cursor-pointer"
+                >
+                  Batal
+                </button>
+                <button
+                  type="button"
+                  onClick={() => executeStageMove(stageMoveConfirm.projectId, stageMoveConfirm.targetStageId)}
+                  className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs rounded-xl shadow-lg shadow-emerald-900/30 flex items-center gap-2 transition-colors cursor-pointer"
+                >
+                  <Check className="w-4 h-4" />
+                  <span>Ya, Update Tahap & Kirim Progress</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
     </div>
   );

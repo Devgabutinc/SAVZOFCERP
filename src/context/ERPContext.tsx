@@ -31,7 +31,8 @@ import {
   DebtItem,
   CompanyProfile,
   ProgressLog,
-  isIncomeTransaction
+  isIncomeTransaction,
+  ChatMessage
 } from '../types';
 import { getCompanyProfile, saveCompanyProfile } from '../utils/companyProfile';
 import { generateSPKPDFDataUri, getSPKShareableUrl } from '../utils/spkPdf';
@@ -51,7 +52,8 @@ import {
   initialBankAccounts,
   initialTransactionCategories,
   initialFixedAssets,
-  initialDebts
+  initialDebts,
+  initialChatMessages
 } from '../initialData';
 
 interface ERPContextType {
@@ -68,6 +70,9 @@ interface ERPContextType {
   debts: DebtItem[];
   kanbanStages: KanbanStage[];
   users: UserAccount[];
+  chatMessages: ChatMessage[];
+  addChatMessage: (msg: Omit<ChatMessage, 'id' | 'timestamp'>) => Promise<ChatMessage>;
+  deleteChatMessage: (id: string) => Promise<void>;
   currentUser: UserAccount | null;
   setCurrentUser: (user: UserAccount | null) => void;
   logoutUser: () => void;
@@ -209,6 +214,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [transactionCategories, setTransactionCategories] = useState<TransactionCategory[]>([]);
   const [kanbanStages, setKanbanStages] = useState<KanbanStage[]>([]);
   const [users, setUsers] = useState<UserAccount[]>([]);
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
 
   const [currentUser, setCurrentState] = useState<UserAccount | null>(() => {
     try {
@@ -306,8 +312,8 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               setter([]);
             }
           } catch (e) {
-            console.error(`Error checking metadata for ${collName}:`, e);
-            setter([]);
+            console.warn(`Error checking metadata for ${collName}:`, e);
+            setter(prev => prev.length === 0 ? initialDataArray : prev);
           }
         } else {
           const items: T[] = snapshot.docs.map(d => d.data() as T);
@@ -322,8 +328,9 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           }
         }
       }, (err) => {
-        console.error(`Firestore snapshot error for ${collName}:`, err);
+        console.warn(`Firestore snapshot offline/unavailable for ${collName}:`, err?.message || err);
         setIsFirebaseOnline(false);
+        setter(prev => prev.length === 0 ? initialDataArray : prev);
       });
       unsubscribes.push(unsub);
     };
@@ -342,6 +349,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setupCollectionSync('transactionCategories', initialTransactionCategories, setTransactionCategories);
     setupCollectionSync('kanbanStages', initialKanbanStages, setKanbanStages);
     setupCollectionSync('users', initialUsers, setUsers);
+    setupCollectionSync('chatMessages', initialChatMessages, setChatMessages);
 
     return () => {
       unsubscribes.forEach(u => u());
@@ -386,6 +394,30 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
     }
   }, [bankAccounts, financeTransactions]);
+
+  // Live Chat Helper
+  const addChatMessage = async (msgData: Omit<ChatMessage, 'id' | 'timestamp'>): Promise<ChatMessage> => {
+    const id = 'msg-' + Date.now();
+    const newMsg: ChatMessage = {
+      ...msgData,
+      id,
+      timestamp: new Date().toISOString()
+    };
+    try {
+      await setDoc(doc(db, 'chatMessages', id), sanitizeForFirestore(newMsg));
+    } catch (e) {
+      console.error('Error adding chat message to Firestore:', e);
+    }
+    return newMsg;
+  };
+
+  const deleteChatMessage = async (id: string) => {
+    try {
+      await deleteDoc(doc(db, 'chatMessages', id));
+    } catch (e) {
+      console.error('Error deleting chat message from Firestore:', e);
+    }
+  };
 
   // Reset & re-seed Firebase Database
   const resetFirebaseData = async () => {
@@ -1390,6 +1422,9 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         transactionCategories,
         kanbanStages: [...kanbanStages].sort((a, b) => (a.order || 0) - (b.order || 0)),
         users,
+        chatMessages,
+        addChatMessage,
+        deleteChatMessage,
         currentUser,
         setCurrentUser,
         logoutUser,

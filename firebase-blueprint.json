@@ -122,6 +122,19 @@
         "order": { "type": "number" },
         "color": { "type": "string" }
       }
+    },
+    "ChatMessage": {
+      "collectionName": "chatMessages",
+      "description": "Pesan Diskusi & Live Chat Real-time Internal ERP / Customer",
+      "fields": {
+        "id": { "type": "string" },
+        "channelId": { "type": "string" },
+        "senderId": { "type": "string" },
+        "senderName": { "type": "string" },
+        "senderRole": { "type": "string" },
+        "text": { "type": "string" },
+        "timestamp": { "type": "string" }
+      }
     }
   }
 }

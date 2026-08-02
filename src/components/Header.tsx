@@ -5,7 +5,8 @@ import {
   Users, 
   LogOut, 
   Menu,
-  Store
+  Store,
+  MessageCircleCode
 } from 'lucide-react';
 import { UserRole } from '../types';
 
@@ -14,13 +15,15 @@ interface HeaderProps {
   onOpenMasterAccountsModal: () => void;
   onOpenCompanyProfileModal?: () => void;
   onToggleMobileMenu?: () => void;
+  onNavigateToTab?: (tab: string) => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({ 
   onOpenSearchModal,
   onOpenMasterAccountsModal,
   onOpenCompanyProfileModal,
-  onToggleMobileMenu
+  onToggleMobileMenu,
+  onNavigateToTab
 }) => {
   const { 
     currentUser,
@@ -119,6 +122,18 @@ export const Header: React.FC<HeaderProps> = ({
                 </p>
               </div>
             </div>
+          )}
+
+          {/* Live Chat Shortcut */}
+          {onNavigateToTab && (
+            <button
+              onClick={() => onNavigateToTab('live-chat')}
+              className="flex items-center gap-1.5 bg-blue-500/10 hover:bg-blue-500/20 text-blue-300 border border-blue-500/30 px-2.5 py-1.5 rounded-xl text-xs font-bold transition-all shadow-sm"
+              title="Buka Live Chat Team"
+            >
+              <MessageCircleCode className="w-4 h-4 text-blue-400 shrink-0" />
+              <span className="hidden lg:inline">Live Chat</span>
+            </button>
           )}
 
           {/* Konfigurasi Toko Button (Owner & Finance Only) */}

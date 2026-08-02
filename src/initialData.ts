@@ -12,7 +12,8 @@ import {
   BankAccount,
   TransactionCategory,
   FixedAsset,
-  DebtItem
+  DebtItem,
+  ChatMessage
 } from './types';
 
 export const initialTransactionCategories: TransactionCategory[] = [
@@ -157,3 +158,42 @@ export const initialFixedAssets: FixedAsset[] = [
 ];
 
 export const initialDebts: DebtItem[] = [];
+
+export const initialChatMessages: ChatMessage[] = [
+  {
+    id: 'msg-1',
+    channelId: 'general',
+    senderId: 'user-owner-1',
+    senderName: 'Owner SAVZ.OFC',
+    senderRole: 'Owner',
+    text: 'Selamat datang di Live Chat Internal SAVZ ERP! Gunakan saluran ini untuk koordinasi tim produksi, finance, dan vendor.',
+    timestamp: new Date(Date.now() - 3600000 * 24).toISOString()
+  },
+  {
+    id: 'msg-2',
+    channelId: 'produksi',
+    senderId: 'user-owner-1',
+    senderName: 'Owner SAVZ.OFC',
+    senderRole: 'Owner',
+    text: 'Halo Tim Workshop, mohon cek stok kain American Drill Hitam di gudang sebelum potong pola untuk SPK baru minggu ini.',
+    timestamp: new Date(Date.now() - 3600000 * 5).toISOString()
+  },
+  {
+    id: 'msg-3',
+    channelId: 'produksi',
+    senderId: 'user-karyawan-1',
+    senderName: 'Budi - Potong & Pola',
+    senderRole: 'Karyawan Jahit',
+    text: 'Siap Pak Owner! Stok kain di rak A2 sudah kita ukur, cukup untuk 120 pcs Kemeja Drill.',
+    timestamp: new Date(Date.now() - 3600000 * 4).toISOString()
+  },
+  {
+    id: 'msg-4',
+    channelId: 'keuangan',
+    senderId: 'user-finance-1',
+    senderName: 'Siti - Admin Finance',
+    senderRole: 'Finance',
+    text: 'Konfirmasi: DP 50% untuk pesanan PT Astra (Wearpack Mekanik) sebesar Rp 8.500.000 sudah masuk ke Rekening Bank BCA Utama.',
+    timestamp: new Date(Date.now() - 3600000 * 2).toISOString()
+  }
+];

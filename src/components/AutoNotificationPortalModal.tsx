@@ -5,7 +5,8 @@ import {
   getFonnteSettings, 
   saveFonnteSettings, 
   sendVendorScheduleReminderWA,
-  formatVendorH1ReminderWAMessage
+  formatVendorH1ReminderWAMessage,
+  getVendorDailyScheduleTasks
 } from '../utils/fonnte';
 import { Vendor } from '../types';
 
@@ -18,7 +19,7 @@ export const AutoNotificationPortalModal: React.FC<AutoNotificationPortalModalPr
   onClose,
   onOpenFonnteSettings
 }) => {
-  const { vendors, updateVendor, spks, projects } = useERP();
+  const { vendors, updateVendor, spks, projects, kanbanStages } = useERP();
   const [fonnteConfig, setFonnteConfig] = useState(getFonnteSettings());
   const [searchQuery, setSearchQuery] = useState('');
   const [vendorTypeFilter, setVendorTypeFilter] = useState('all');
@@ -69,29 +70,9 @@ export const AutoNotificationPortalModal: React.FC<AutoNotificationPortalModalPr
     return matchesSearch && matchesType;
   });
 
-  // Calculate active SPKs per vendor
-  const getVendorActiveSpks = (vendorName: string) => {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-
-    return spks.filter(s => s.vendorName.trim().toLowerCase() === vendorName.trim().toLowerCase() && s.status !== 'Completed')
-      .map(s => {
-        let daysRemaining = 99;
-        if (s.deadline) {
-          const dDate = new Date(s.deadline);
-          dDate.setHours(0, 0, 0, 0);
-          const diffTime = dDate.getTime() - today.getTime();
-          daysRemaining = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-        }
-        return {
-          spkNo: s.spkNo,
-          projectName: s.projectName,
-          deadline: s.deadline || 'Tanpa Deadline',
-          status: s.status,
-          daysRemaining,
-          notes: s.notes
-        };
-      });
+  // Calculate active SPKs & sub-deadline matriks per vendor
+  const getVendorActiveSpks = (vendorName: string, vendorType: string) => {
+    return getVendorDailyScheduleTasks(vendorName, vendorType, spks, projects, kanbanStages);
   };
 
   // Execute Dispatch H-1 / Daily Reminders for ALL active ON vendors
@@ -112,7 +93,7 @@ export const AutoNotificationPortalModal: React.FC<AutoNotificationPortalModalPr
 
     for (const vendor of vendors) {
       const isVendorOn = vendor.autoNotificationEnabled !== false; // Default true if undefined
-      const vendorSpks = getVendorActiveSpks(vendor.name);
+      const vendorSpks = getVendorActiveSpks(vendor.name, vendor.type);
 
       if (!isVendorOn) {
         logs.push({
@@ -127,7 +108,7 @@ export const AutoNotificationPortalModal: React.FC<AutoNotificationPortalModalPr
       // If only H-1 requested, filter spks with daysRemaining <= 1
       let spksToRemind = vendorSpks;
       if (onlyH1) {
-        spksToRemind = vendorSpks.filter(s => s.daysRemaining <= 1);
+        spksToRemind = vendorSpks.filter(s => (s.daysRemaining ?? 99) <= 1);
       }
 
       if (spksToRemind.length === 0) {
@@ -153,7 +134,7 @@ export const AutoNotificationPortalModal: React.FC<AutoNotificationPortalModalPr
           logs.push({
             vendorName: vendor.name,
             status: 'SUCCESS',
-            message: `Terikirim WA Fonnte (${spksToRemind.length} SPK)`,
+            message: `Terikirim WA Fonnte (${spksToRemind.length} item)`,
             spkCount: spksToRemind.length
           });
         } else {
@@ -446,7 +427,7 @@ export const AutoNotificationPortalModal: React.FC<AutoNotificationPortalModalPr
                   ) : (
                     filteredVendors.map((vendor) => {
                       const isAutoOn = vendor.autoNotificationEnabled !== false; // Default ON
-                      const activeSpks = getVendorActiveSpks(vendor.name);
+                      const activeSpks = getVendorActiveSpks(vendor.name, vendor.type);
 
                       return (
                         <tr key={vendor.id} className="hover:bg-slate-900/50 transition-colors">
@@ -550,7 +531,7 @@ export const AutoNotificationPortalModal: React.FC<AutoNotificationPortalModalPr
               {formatVendorH1ReminderWAMessage(
                 previewVendor.name,
                 previewVendor.type,
-                getVendorActiveSpks(previewVendor.name)
+                getVendorActiveSpks(previewVendor.name, previewVendor.type)
               )}
             </div>
 

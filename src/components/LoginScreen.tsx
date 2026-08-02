@@ -6,10 +6,15 @@ import {
   ShieldCheck, 
   ArrowRight, 
   KeyRound, 
-  AlertCircle
+  AlertCircle,
+  Globe
 } from 'lucide-react';
 
-export const LoginScreen: React.FC = () => {
+interface LoginScreenProps {
+  onBackToLanding?: () => void;
+}
+
+export const LoginScreen: React.FC<LoginScreenProps> = ({ onBackToLanding }) => {
   const { users, setCurrentUser, addUserAccount, isFirebaseOnline, companyProfile } = useERP();
   const [email, setEmail] = useState<string>('');
   const [password, setPassword] = useState<string>('');
@@ -73,6 +78,18 @@ export const LoginScreen: React.FC = () => {
 
       <div className="max-w-md w-full bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-8 shadow-2xl relative z-10 space-y-6">
         
+        {/* Back to Web Utama Button */}
+        {onBackToLanding && (
+          <button
+            type="button"
+            onClick={onBackToLanding}
+            className="w-full py-2 bg-slate-950 hover:bg-slate-800 border border-slate-800 text-amber-400 text-xs font-bold rounded-xl transition-colors flex items-center justify-center gap-2 cursor-pointer"
+          >
+            <Globe className="w-4 h-4" />
+            <span>← Kembali ke Web Utama SAVZ (Company Profile)</span>
+          </button>
+        )}
+
         {/* Brand & Header */}
         <div className="text-center space-y-2">
           <img

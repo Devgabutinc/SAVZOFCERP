@@ -253,20 +253,158 @@ Mohon segera diproses dan dikerjakan sesuai spesifikasi. Terima kasih!`;
   return res;
 };
 
+export interface VendorDailyScheduleItem {
+  spkNo: string;
+  projectName: string;
+  deadline: string;
+  status: string;
+  processBreakdown?: string;
+  daysRemaining?: number;
+  notes?: string;
+}
+
+/**
+ * Extracts vendor daily schedule & sub-deadline matriks tasks from both SPKs and Projects
+ */
+export const getVendorDailyScheduleTasks = (
+  vendorName: string,
+  vendorType: string,
+  spks: any[],
+  projects: any[],
+  kanbanStages: any[]
+): VendorDailyScheduleItem[] => {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+
+  const vendorNorm = (vendorName || '').trim().toLowerCase();
+  const typeNorm = (vendorType || '').trim().toLowerCase();
+
+  const isJahit = typeNorm.includes('jahit') || typeNorm.includes('konveksi');
+  const isBordir = typeNorm.includes('bordir');
+  const isSablon = typeNorm.includes('sablon');
+
+  // Filter SPKs specifically assigned to this vendor
+  const vendorSpks = (spks || []).filter(s =>
+    (s.vendorName?.trim().toLowerCase() === vendorNorm || s.vendorType?.toLowerCase() === typeNorm) &&
+    s.status !== 'Completed'
+  );
+
+  const itemsMap = new Map<string, {
+    spkNo: string;
+    projectName: string;
+    deadline: string;
+    status: string;
+    processParts: string[];
+    daysRemaining: number;
+    notes: string;
+  }>();
+
+  // 1. Parse SPKs
+  vendorSpks.forEach(s => {
+    let daysRemaining = 99;
+    if (s.deadline) {
+      const dDate = new Date(s.deadline);
+      dDate.setHours(0, 0, 0, 0);
+      daysRemaining = Math.ceil((dDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+    }
+
+    const key = s.spkNo || s.projectName;
+    itemsMap.set(key, {
+      spkNo: s.spkNo || 'SPK',
+      projectName: s.projectName,
+      deadline: s.deadline || 'Tanpa Deadline',
+      status: s.status || 'Active',
+      processParts: [],
+      daysRemaining,
+      notes: s.notes || ''
+    });
+  });
+
+  // 2. Parse Projects & Master Schedule Sub-Deadlines
+  (projects || []).forEach(proj => {
+    if (proj.kanbanStageId === 'stage-done') return;
+
+    const matchedSpk = vendorSpks.find(s => s.projectId === proj.id || s.projectName === proj.projectName);
+    const isAssigned = !!matchedSpk;
+
+    const stageDeadlines = proj.stageDeadlines || {};
+    const relevantProcessParts: string[] = [];
+    let minSubDays = 99;
+    let minSubDeadlineStr = proj.deadline || '';
+
+    (kanbanStages || []).forEach(stg => {
+      const stgNameLower = (stg.name || '').toLowerCase();
+      let matchesRole = false;
+
+      if (isJahit && (stgNameLower.includes('potong') || stgNameLower.includes('jahit'))) {
+        matchesRole = true;
+      } else if (isBordir && stgNameLower.includes('bordir')) {
+        matchesRole = true;
+      } else if (isSablon && stgNameLower.includes('sablon')) {
+        matchesRole = true;
+      } else if (isAssigned) {
+        matchesRole = true;
+      }
+
+      if (matchesRole && stageDeadlines[stg.id]) {
+        const subStr = stageDeadlines[stg.id];
+        const subDate = new Date(subStr);
+        subDate.setHours(0, 0, 0, 0);
+        const diff = Math.ceil((subDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+
+        if (diff < minSubDays) {
+          minSubDays = diff;
+          minSubDeadlineStr = subStr;
+        }
+
+        relevantProcessParts.push(`${stg.name} [Target: ${subStr}]`);
+      }
+    });
+
+    if (isAssigned || relevantProcessParts.length > 0) {
+      const key = matchedSpk?.spkNo || proj.projectNo || proj.quotationNo || proj.projectName;
+      const existing = itemsMap.get(key);
+
+      const stageObj = (kanbanStages || []).find((s: any) => s.id === proj.kanbanStageId);
+      const stageStatus = stageObj ? stageObj.name : 'In Production';
+
+      let daysRemaining = existing ? existing.daysRemaining : 99;
+      if (minSubDays < daysRemaining) {
+        daysRemaining = minSubDays;
+      }
+
+      const finalDeadline = minSubDeadlineStr || proj.deadline || existing?.deadline || 'Tanpa Deadline';
+
+      itemsMap.set(key, {
+        spkNo: key,
+        projectName: proj.projectName,
+        deadline: finalDeadline,
+        status: stageStatus,
+        processParts: relevantProcessParts,
+        daysRemaining: daysRemaining === 99 ? 0 : daysRemaining,
+        notes: proj.notes || existing?.notes || ''
+      });
+    }
+  });
+
+  return Array.from(itemsMap.values()).map(item => ({
+    spkNo: item.spkNo,
+    projectName: item.projectName,
+    deadline: item.deadline,
+    status: item.status,
+    processBreakdown: item.processParts.length > 0 ? item.processParts.join(' | ') : undefined,
+    daysRemaining: item.daysRemaining,
+    notes: item.notes
+  }));
+};
+
 /**
  * Format Vendor Daily Schedule & H-1 Deadline Reminder Message
  */
 export const formatVendorH1ReminderWAMessage = (
   vendorName: string,
   vendorType: string,
-  activeSpks: Array<{
-    spkNo: string;
-    projectName: string;
-    deadline: string;
-    status: string;
-    daysRemaining?: number;
-    notes?: string;
-  }>
+  activeSpks: VendorDailyScheduleItem[]
 ): string => {
   const dateStr = new Date().toLocaleDateString('id-ID', {
     weekday: 'long',
@@ -276,12 +414,12 @@ export const formatVendorH1ReminderWAMessage = (
   });
 
   if (!activeSpks || activeSpks.length === 0) {
-    return `*DAILY SCHEDULE & DEADLINE REMINDER - SAVZ.OFC*
+    return `*DAILY SCHEDULE & SUB-DEADLINE REMINDER - SAVZ.OFC*
 -------------------------------------------
 Halo Vendor *${vendorName}* (${vendorType}) 👋
 Tanggal: ${dateStr}
 
-Saat ini tidak ada SPK aktif / antrian pekerjaan berjalan untuk divisi Anda.
+Saat ini tidak ada SPK / antrian matriks pekerjaan berjalan untuk divisi Anda (${vendorType}).
 
 Terima kasih atas kerja samanya! 🙏`;
   }
@@ -295,23 +433,25 @@ Terima kasih atas kerja samanya! 🙏`;
       else tag = ` (${spk.daysRemaining} hari lagi)`;
     }
 
-    return `${idx + 1}. *${spk.projectName}* [${spk.spkNo}]
-   • Deadline: ${spk.deadline}${tag}
-   • Status: ${spk.status}
-   • Catatan: ${spk.notes || '-'}`;
+    const processInfo = spk.processBreakdown ? `\n   • Schedule Divisi: ${spk.processBreakdown}` : '';
+
+    return `${idx + 1}. *${spk.projectName}* [${spk.spkNo}]${processInfo}
+   • Target Deadline: ${spk.deadline}${tag}
+   • Status Kanban: ${spk.status}
+   • Catatan Instruksi: ${spk.notes || '-'}`;
   }).join('\n\n');
 
-  return `*DAILY SCHEDULE & H-1 DEADLINE REMINDER - SAVZ.OFC*
+  return `*DAILY SCHEDULE & SUB-DEADLINE REMINDER (00:00 WIB) - SAVZ.OFC*
 -------------------------------------------
 Halo Vendor *${vendorName}* (${vendorType}) 👋
 Hari/Tgl: ${dateStr}
 
-Berikut adalah ringkasan matriks jadwal & deadline SPK pekerjaan Anda yang sedang berjalan:
+Berikut adalah ringkasan matriks jadwal & sub-deadline pekerjaan untuk divisi Anda (${vendorType}):
 
 ${spkListText}
 
 -------------------------------------------
-⚡ Mohon dapat dipastikan proses pengerjaan berjalan tepat waktu & sesuai standar QC SAVZ.OFC.
+⚡ Mohon dipastikan proses pengerjaan (Potong / Jahit / Bordir / Sablon) berjalan tepat waktu & sesuai toleransi QC SAVZ.OFC.
 Jika ada kendala bahan / teknis, mohon segera hubungi Admin Produksi.
 
 Terima kasih atas dedikasi dan kerja samanya! 🙏`;
@@ -324,14 +464,7 @@ export const sendVendorScheduleReminderWA = async (
   vendorName: string,
   vendorType: string,
   vendorPhone: string,
-  activeSpks: Array<{
-    spkNo: string;
-    projectName: string;
-    deadline: string;
-    status: string;
-    daysRemaining?: number;
-    notes?: string;
-  }>,
+  activeSpks: VendorDailyScheduleItem[],
   allowFallback: boolean = false
 ): Promise<{ success: boolean; message: string }> => {
   const message = formatVendorH1ReminderWAMessage(vendorName, vendorType, activeSpks);
@@ -346,5 +479,73 @@ export const sendVendorScheduleReminderWA = async (
   }
 
   return res;
+};
+
+/**
+ * Runs automated broadcast for all vendors configured ON
+ */
+export const runAutomatedDailyVendorBroadcast = async (
+  vendors: any[],
+  spks: any[],
+  projects: any[],
+  kanbanStages: any[]
+): Promise<Array<{ vendorName: string; status: 'SUCCESS' | 'SKIPPED' | 'FAILED'; message: string; spkCount: number }>> => {
+  const settings = getFonnteSettings();
+  if (!settings.autoVendorDailyReminder) return [];
+  if (!settings.token?.trim()) return [];
+
+  const logs: Array<{ vendorName: string; status: 'SUCCESS' | 'SKIPPED' | 'FAILED'; message: string; spkCount: number }> = [];
+
+  for (const vendor of vendors) {
+    const isVendorOn = vendor.autoNotificationEnabled !== false;
+    if (!isVendorOn) {
+      logs.push({
+        vendorName: vendor.name,
+        status: 'SKIPPED',
+        message: 'Dilewati: Status Auto-WA vendor di-set OFF',
+        spkCount: 0
+      });
+      continue;
+    }
+
+    const tasks = getVendorDailyScheduleTasks(vendor.name, vendor.type, spks, projects, kanbanStages);
+    if (tasks.length === 0) {
+      logs.push({
+        vendorName: vendor.name,
+        status: 'SKIPPED',
+        message: 'Dilewati: Tidak ada jadwal sub-deadline aktif',
+        spkCount: 0
+      });
+      continue;
+    }
+
+    try {
+      const res = await sendVendorScheduleReminderWA(vendor.name, vendor.type, vendor.phone, tasks);
+      if (res.success) {
+        logs.push({
+          vendorName: vendor.name,
+          status: 'SUCCESS',
+          message: `Terkirim WA Daily Schedule Fonnte (${tasks.length} item)`,
+          spkCount: tasks.length
+        });
+      } else {
+        logs.push({
+          vendorName: vendor.name,
+          status: 'FAILED',
+          message: `Gagal: ${res.message}`,
+          spkCount: tasks.length
+        });
+      }
+    } catch (err: any) {
+      logs.push({
+        vendorName: vendor.name,
+        status: 'FAILED',
+        message: `Error: ${err?.message || 'Gagal koneksi WA'}`,
+        spkCount: tasks.length
+      });
+    }
+  }
+
+  return logs;
 };
 

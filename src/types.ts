@@ -13,6 +13,24 @@ export interface CompanyProfile {
   pdfFooterText?: string;
 }
 
+export interface ChatMessage {
+  id: string;
+  channelId: string; // e.g. 'general', 'produksi', 'keuangan', 'vendor-mitra', or 'proj-xxx'
+  projectId?: string;
+  senderId: string;
+  senderName: string;
+  senderRole: UserRole | 'Customer' | 'System' | 'Admin';
+  senderAvatar?: string;
+  text: string;
+  attachmentUrl?: string;
+  attachmentName?: string;
+  attachmentType?: 'IMAGE' | 'FILE';
+  replyToId?: string;
+  replyToText?: string;
+  replyToSender?: string;
+  timestamp: string; // ISO string
+}
+
 export type OrderStatus = 
   | 'Quotation' 
   | 'Deal' 
@@ -26,6 +44,7 @@ export type OrderStatus =
 
 export type UserRole = 
   | 'Owner' 
+  | 'Admin'
   | 'Finance' 
   | 'Vendor' 
   | 'Karyawan Jahit' 

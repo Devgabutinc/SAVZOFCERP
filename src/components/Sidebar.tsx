@@ -16,6 +16,8 @@ import {
   Truck,
   ExternalLink,
   Store,
+  Globe,
+  MessageCircleCode,
   X
 } from 'lucide-react';
 import { useERP } from '../context/ERPContext';
@@ -28,6 +30,8 @@ export type ActiveTab =
   | 'invoices' 
   | 'spk' 
   | 'kanban' 
+  | 'live-chat'
+  | 'landing-page'
   | 'progress-update'
   | 'tracking-portal'
   | 'bom-purchasing' 
@@ -62,6 +66,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     { id: 'invoices', label: 'Invoice DP & Pelunasan', icon: Receipt, roles: ['Owner', 'Finance'] },
     { id: 'spk', label: 'SPK (Surat Kerja Vendor)', icon: ClipboardList, roles: ['Owner', 'Finance', 'Vendor', 'Karyawan Jahit', 'Karyawan Sablon', 'Karyawan Bordir'] },
     { id: 'kanban', label: 'Jadwal Produksi (Kanban)', icon: Kanban, roles: ['Owner', 'Finance', 'Vendor', 'Karyawan Jahit', 'Karyawan Sablon', 'Karyawan Bordir'] },
+    { id: 'live-chat', label: 'Live Chat & Diskusi Team', icon: MessageCircleCode, roles: ['Owner', 'Finance', 'Vendor', 'Karyawan Jahit', 'Karyawan Sablon', 'Karyawan Bordir'] },
     { id: 'progress-update', label: 'Update Progress & WA', icon: MessageSquare, roles: ['Owner'] },
     { id: 'tracking-portal', label: 'Portal Tracking Customer', icon: ExternalLink, roles: ['Owner'] },
     { id: 'bom-purchasing', label: 'BOM & Pembelian Material', icon: PackageCheck, roles: ['Owner', 'Finance'] },
