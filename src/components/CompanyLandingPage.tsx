@@ -1030,10 +1030,10 @@ export const CompanyLandingPage: React.FC<CompanyLandingPageProps> = ({
                   </div>
 
                   {/* Message History */}
-                  {consultationMessages.map((msg) => {
-                    const isSelf = msg.senderName.includes(visitorName) || msg.senderRole === 'Customer';
+                  {consultationMessages.map((msg, idx) => {
+                    const isSelf = (msg.senderName && visitorName && msg.senderName.includes(visitorName)) || msg.senderRole === 'Customer';
                     return (
-                      <div key={msg.id} className={`flex flex-col ${isSelf ? 'items-end' : 'items-start'}`}>
+                      <div key={msg.id ? `cmsg-${msg.id}` : `cmsg-idx-${idx}`} className={`flex flex-col ${isSelf ? 'items-end' : 'items-start'}`}>
                         <div className="flex items-center gap-1.5 mb-1 px-1">
                           <span className="text-[10px] font-bold text-slate-400">{msg.senderName}</span>
                           <span className="text-[9px] text-slate-600">

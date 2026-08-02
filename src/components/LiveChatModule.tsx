@@ -121,10 +121,10 @@ export const LiveChatModule: React.FC<LiveChatModuleProps> = ({ initialChannelId
     });
 
     // 2. Discover channels from chatMessages
-    chatMessages.forEach(m => {
-      if (m.channelId.startsWith('customer-') || m.channelId === 'customer-consultation') {
+    (chatMessages || []).forEach(m => {
+      if (m && m.channelId && typeof m.channelId === 'string' && (m.channelId.startsWith('customer-') || m.channelId === 'customer-consultation')) {
         const existing = sessionMap.get(m.channelId);
-        const msgTime = m.timestamp;
+        const msgTime = m.timestamp || new Date().toISOString();
         if (!existing) {
           sessionMap.set(m.channelId, {
             id: m.channelId,
@@ -132,12 +132,12 @@ export const LiveChatModule: React.FC<LiveChatModuleProps> = ({ initialChannelId
             status: 'OPEN',
             createdAt: msgTime,
             updatedAt: msgTime,
-            lastMessageText: m.text
+            lastMessageText: m.text || ''
           });
         } else {
           if (new Date(msgTime).getTime() > new Date(existing.updatedAt).getTime()) {
             existing.updatedAt = msgTime;
-            existing.lastMessageText = m.text;
+            existing.lastMessageText = m.text || '';
           }
         }
       }
@@ -153,12 +153,18 @@ export const LiveChatModule: React.FC<LiveChatModuleProps> = ({ initialChannelId
     if (customerSessionFilter === 'CLOSED' && s.status !== 'CLOSED') return false;
     if (channelSearch.trim()) {
       const q = channelSearch.toLowerCase();
-      return s.customerName.toLowerCase().includes(q) || (s.customerPhone && s.customerPhone.includes(q)) || s.lastMessageText.toLowerCase().includes(q);
+      return (s.customerName && s.customerName.toLowerCase().includes(q)) || 
+             (s.customerPhone && s.customerPhone.includes(q)) || 
+             (s.lastMessageText && s.lastMessageText.toLowerCase().includes(q));
     }
     return true;
   });
 
-  const isCustomerChat = activeChannelId.startsWith('customer-') || activeChannelId === 'customer-consultation' || replyingTo?.senderRole === 'Customer';
+  const isCustomerChat = Boolean(
+    (activeChannelId && typeof activeChannelId === 'string' && activeChannelId.startsWith('customer-')) || 
+    activeChannelId === 'customer-consultation' || 
+    replyingTo?.senderRole === 'Customer'
+  );
   const activeCustomerSession = compiledCustomerSessions.find(s => s.id === activeChannelId);
 
   // Visible system channels for current user
@@ -717,7 +723,7 @@ export const LiveChatModule: React.FC<LiveChatModuleProps> = ({ initialChannelId
               const showDateHeader = index === 0 || formatDateLabel(msg.timestamp) !== formatDateLabel(filteredMessages[index - 1].timestamp);
 
               return (
-                <React.Fragment key={msg.id}>
+                <React.Fragment key={msg.id ? `msg-${msg.id}` : `msg-idx-${index}`}>
                   
                   {/* Date Separator Header */}
                   {showDateHeader && (
