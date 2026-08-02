@@ -15,7 +15,7 @@ export interface CompanyProfile {
 
 export interface ChatMessage {
   id: string;
-  channelId: string; // e.g. 'general', 'produksi', 'keuangan', 'vendor-mitra', or 'proj-xxx'
+  channelId: string; // e.g. 'general', 'produksi', 'keuangan', 'vendor-mitra', 'customer-session_xxx', or 'proj-xxx'
   projectId?: string;
   senderId: string;
   senderName: string;
@@ -29,6 +29,18 @@ export interface ChatMessage {
   replyToText?: string;
   replyToSender?: string;
   timestamp: string; // ISO string
+}
+
+export interface CustomerChatSession {
+  id: string; // channelId e.g. 'customer-session_1722500000_abc'
+  customerName: string;
+  customerPhone?: string;
+  status: 'OPEN' | 'CLOSED';
+  createdAt: string;
+  updatedAt: string;
+  lastMessageText?: string;
+  closedBy?: string;
+  closedAt?: string;
 }
 
 export type OrderStatus = 

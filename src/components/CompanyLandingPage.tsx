@@ -43,7 +43,7 @@ export const CompanyLandingPage: React.FC<CompanyLandingPageProps> = ({
   onOpenERP,
   onNavigateToTracking 
 }) => {
-  const { companyProfile, projects, chatMessages, addChatMessage } = useERP();
+  const { companyProfile, projects, chatMessages, addChatMessage, customerSessions, saveCustomerSession } = useERP();
 
   // Floating Live Chat Drawer State
   const [isChatOpen, setIsChatOpen] = useState<boolean>(false);
@@ -52,6 +52,22 @@ export const CompanyLandingPage: React.FC<CompanyLandingPageProps> = ({
   const [chatText, setChatText] = useState<string>('');
   const [isIdentified, setIsIdentified] = useState<boolean>(() => !!localStorage.getItem('savz_guest_name'));
   const chatBottomRef = useRef<HTMLDivElement>(null);
+
+  // Unique visitor guest session ID stored in localStorage
+  const [guestSessionId, setGuestSessionId] = useState<string>(() => {
+    let saved = localStorage.getItem('savz_guest_session_id');
+    if (!saved) {
+      saved = `session_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+      localStorage.setItem('savz_guest_session_id', saved);
+    }
+    return saved;
+  });
+
+  const currentChannelId = `customer-${guestSessionId}`;
+
+  // Find active customer session doc if present
+  const currentSessionDoc = customerSessions?.find(s => s.id === currentChannelId);
+  const isSessionClosed = currentSessionDoc?.status === 'CLOSED';
 
   // Live Tracking Search State on Landing Page
   const [trackingQuery, setTrackingQuery] = useState<string>('');
@@ -70,9 +86,9 @@ export const CompanyLandingPage: React.FC<CompanyLandingPageProps> = ({
   // FAQ Active Accordion
   const [openFaq, setOpenFaq] = useState<number | null>(0);
 
-  // Filter general channel messages for public consultation feed
+  // Filter messages specifically for THIS guest's channel
   const consultationMessages = chatMessages
-    .filter(m => m.channelId === 'general' || m.channelId === 'customer-consultation')
+    .filter(m => m.channelId === currentChannelId)
     .sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
 
   // Auto scroll live chat bottom
@@ -96,17 +112,37 @@ export const CompanyLandingPage: React.FC<CompanyLandingPageProps> = ({
     if (e) e.preventDefault();
     if (!chatText.trim()) return;
 
+    const textToSend = chatText.trim();
+    setChatText('');
+
     const sName = visitorName.trim() ? `${visitorName.trim()} (Pengunjung Web)` : 'Pengunjung Web (Guest)';
 
+    // Save message to unique customer channel
     await addChatMessage({
-      channelId: 'customer-consultation',
-      senderId: `guest-${visitorPhone || Date.now()}`,
+      channelId: currentChannelId,
+      senderId: `guest-${guestSessionId}`,
       senderName: sName,
       senderRole: 'Customer',
-      text: chatText.trim()
+      text: textToSend
     });
 
-    setChatText('');
+    // Save or update Customer Chat Session doc in Firestore
+    await saveCustomerSession({
+      id: currentChannelId,
+      customerName: visitorName.trim() || 'Pengunjung Web',
+      customerPhone: visitorPhone.trim() || undefined,
+      status: 'OPEN',
+      createdAt: currentSessionDoc?.createdAt || new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      lastMessageText: textToSend
+    });
+  };
+
+  // Start new fresh chat session
+  const handleStartNewSession = () => {
+    const newSession = `session_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+    localStorage.setItem('savz_guest_session_id', newSession);
+    setGuestSessionId(newSession);
   };
 
   // Preset Message Helper
@@ -1018,6 +1054,20 @@ export const CompanyLandingPage: React.FC<CompanyLandingPageProps> = ({
                   <div ref={chatBottomRef} />
                 </div>
 
+                {/* Session Status Banner if Closed */}
+                {isSessionClosed && (
+                  <div className="p-2.5 bg-slate-900 border-t border-slate-800 flex items-center justify-between text-xs text-slate-400">
+                    <span className="text-[11px] text-amber-400/90 font-medium">✓ Sesi telah ditutup oleh CS (Selesai)</span>
+                    <button
+                      type="button"
+                      onClick={handleStartNewSession}
+                      className="px-2.5 py-1 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded-lg text-[10px] transition-colors cursor-pointer"
+                    >
+                      Mulai Konsultasi Baru
+                    </button>
+                  </div>
+                )}
+
                 {/* Direct WhatsApp Option */}
                 <div className="px-3 py-1.5 bg-slate-950/80 border-t border-slate-800/80 flex items-center justify-between text-[11px] text-slate-400">
                   <span>Butuh respon instan via WA?</span>
@@ -1036,7 +1086,7 @@ export const CompanyLandingPage: React.FC<CompanyLandingPageProps> = ({
                 <form onSubmit={handleSendVisitorMessage} className="p-3 bg-slate-950 border-t border-slate-800 flex gap-2">
                   <input
                     type="text"
-                    placeholder="Ketik pesan Anda..."
+                    placeholder={isSessionClosed ? "Ketik pesan untuk konsultasi kembali..." : "Ketik pesan Anda..."}
                     value={chatText}
                     onChange={(e) => setChatText(e.target.value)}
                     className="flex-1 bg-slate-900 border border-slate-800 rounded-xl px-3.5 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-500"

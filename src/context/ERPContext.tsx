@@ -32,7 +32,8 @@ import {
   CompanyProfile,
   ProgressLog,
   isIncomeTransaction,
-  ChatMessage
+  ChatMessage,
+  CustomerChatSession
 } from '../types';
 import { getCompanyProfile, saveCompanyProfile } from '../utils/companyProfile';
 import { generateSPKPDFDataUri, getSPKShareableUrl } from '../utils/spkPdf';
@@ -73,6 +74,9 @@ interface ERPContextType {
   chatMessages: ChatMessage[];
   addChatMessage: (msg: Omit<ChatMessage, 'id' | 'timestamp'>) => Promise<ChatMessage>;
   deleteChatMessage: (id: string) => Promise<void>;
+  customerSessions: CustomerChatSession[];
+  saveCustomerSession: (session: CustomerChatSession) => Promise<void>;
+  updateCustomerSessionStatus: (sessionId: string, status: 'OPEN' | 'CLOSED', closedBy?: string) => Promise<void>;
   currentUser: UserAccount | null;
   setCurrentUser: (user: UserAccount | null) => void;
   logoutUser: () => void;
@@ -215,6 +219,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [kanbanStages, setKanbanStages] = useState<KanbanStage[]>([]);
   const [users, setUsers] = useState<UserAccount[]>([]);
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
+  const [customerSessions, setCustomerSessions] = useState<CustomerChatSession[]>([]);
 
   const [currentUser, setCurrentState] = useState<UserAccount | null>(() => {
     try {
@@ -350,6 +355,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setupCollectionSync('kanbanStages', initialKanbanStages, setKanbanStages);
     setupCollectionSync('users', initialUsers, setUsers);
     setupCollectionSync('chatMessages', initialChatMessages, setChatMessages);
+    setupCollectionSync('customerSessions', [], setCustomerSessions);
 
     return () => {
       unsubscribes.forEach(u => u());
@@ -416,6 +422,27 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       await deleteDoc(doc(db, 'chatMessages', id));
     } catch (e) {
       console.error('Error deleting chat message from Firestore:', e);
+    }
+  };
+
+  const saveCustomerSession = async (session: CustomerChatSession) => {
+    try {
+      await setDoc(doc(db, 'customerSessions', session.id), sanitizeForFirestore(session), { merge: true });
+    } catch (e) {
+      console.error('Error saving customer session:', e);
+    }
+  };
+
+  const updateCustomerSessionStatus = async (sessionId: string, status: 'OPEN' | 'CLOSED', closedBy?: string) => {
+    try {
+      const updates: Partial<CustomerChatSession> = {
+        status,
+        updatedAt: new Date().toISOString(),
+        ...(status === 'CLOSED' ? { closedBy, closedAt: new Date().toISOString() } : {})
+      };
+      await setDoc(doc(db, 'customerSessions', sessionId), sanitizeForFirestore(updates), { merge: true });
+    } catch (e) {
+      console.error('Error updating customer session status:', e);
     }
   };
 
@@ -1425,6 +1452,9 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         chatMessages,
         addChatMessage,
         deleteChatMessage,
+        customerSessions,
+        saveCustomerSession,
+        updateCustomerSessionStatus,
         currentUser,
         setCurrentUser,
         logoutUser,

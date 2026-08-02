@@ -38,7 +38,10 @@ export const LiveChatModule: React.FC<LiveChatModuleProps> = ({ initialChannelId
     addChatMessage, 
     deleteChatMessage, 
     projects, 
-    userRole 
+    userRole,
+    customerSessions,
+    updateCustomerSessionStatus,
+    saveCustomerSession
   } = useERP();
 
   const [activeChannelId, setActiveChannelId] = useState<string>(initialChannelId || 'general');
@@ -48,20 +51,16 @@ export const LiveChatModule: React.FC<LiveChatModuleProps> = ({ initialChannelId
   const [channelSearch, setChannelSearch] = useState<string>('');
   const [isMobileListOpen, setIsMobileListOpen] = useState<boolean>(false);
   const [zoomImage, setZoomImage] = useState<string | null>(null);
+  const [customerSessionFilter, setCustomerSessionFilter] = useState<'ALL' | 'OPEN' | 'CLOSED'>('ALL');
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // System Channels Definition
+  // Role Restriction Helper: Only Owner & Admin can view or reply to public customer live chat
+  const isOwnerOrAdmin = currentUser?.role === 'Owner' || currentUser?.role === 'Admin' || userRole === 'Owner' || userRole === 'Admin';
+
+  // System Channels Definition (Internal Team Channels)
   const systemChannels = [
-    { 
-      id: 'customer-consultation', 
-      name: 'customer-consultation', 
-      title: '💬 Live Chat Pelanggan Web', 
-      description: 'Konsultasi masuk dari Pengunjung / Customer Website (Respons Khusus Owner & Admin)',
-      icon: MessageCircleCode,
-      color: 'text-amber-400 bg-amber-500/10 border-amber-500/20'
-    },
     { 
       id: 'general', 
       name: 'general', 
@@ -96,24 +95,81 @@ export const LiveChatModule: React.FC<LiveChatModuleProps> = ({ initialChannelId
     }
   ];
 
-  // Role Restriction Helper: Only Owner & Admin can view or reply to public customer live chat
-  const isOwnerOrAdmin = currentUser?.role === 'Owner' || currentUser?.role === 'Admin' || userRole === 'Owner' || userRole === 'Admin';
-  const isCustomerChat = activeChannelId === 'customer-consultation' || replyingTo?.senderRole === 'Customer';
+  // Compile individual customer chat sessions
+  const compiledCustomerSessions = React.useMemo(() => {
+    const sessionMap = new Map<string, {
+      id: string;
+      customerName: string;
+      customerPhone?: string;
+      status: 'OPEN' | 'CLOSED';
+      createdAt: string;
+      updatedAt: string;
+      lastMessageText: string;
+    }>();
 
-  // Filter channels based on role: Only Owner & Admin see customer-consultation
-  const visibleSystemChannels = systemChannels.filter(c => {
-    if (c.id === 'customer-consultation' && !isOwnerOrAdmin) {
-      return false;
+    // 1. Populate from Firestore customerSessions
+    (customerSessions || []).forEach(cs => {
+      sessionMap.set(cs.id, {
+        id: cs.id,
+        customerName: cs.customerName || 'Pengunjung Web',
+        customerPhone: cs.customerPhone,
+        status: cs.status || 'OPEN',
+        createdAt: cs.createdAt || new Date().toISOString(),
+        updatedAt: cs.updatedAt || new Date().toISOString(),
+        lastMessageText: cs.lastMessageText || ''
+      });
+    });
+
+    // 2. Discover channels from chatMessages
+    chatMessages.forEach(m => {
+      if (m.channelId.startsWith('customer-') || m.channelId === 'customer-consultation') {
+        const existing = sessionMap.get(m.channelId);
+        const msgTime = m.timestamp;
+        if (!existing) {
+          sessionMap.set(m.channelId, {
+            id: m.channelId,
+            customerName: m.senderRole === 'Customer' ? m.senderName : 'Pelanggan Web',
+            status: 'OPEN',
+            createdAt: msgTime,
+            updatedAt: msgTime,
+            lastMessageText: m.text
+          });
+        } else {
+          if (new Date(msgTime).getTime() > new Date(existing.updatedAt).getTime()) {
+            existing.updatedAt = msgTime;
+            existing.lastMessageText = m.text;
+          }
+        }
+      }
+    });
+
+    return Array.from(sessionMap.values()).sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
+  }, [customerSessions, chatMessages]);
+
+  const openSessionsCount = compiledCustomerSessions.filter(s => s.status === 'OPEN').length;
+
+  const filteredCustomerSessions = compiledCustomerSessions.filter(s => {
+    if (customerSessionFilter === 'OPEN' && s.status !== 'OPEN') return false;
+    if (customerSessionFilter === 'CLOSED' && s.status !== 'CLOSED') return false;
+    if (channelSearch.trim()) {
+      const q = channelSearch.toLowerCase();
+      return s.customerName.toLowerCase().includes(q) || (s.customerPhone && s.customerPhone.includes(q)) || s.lastMessageText.toLowerCase().includes(q);
     }
     return true;
   });
 
-  // Redirect if non-Owner/Admin lands on customer-consultation
+  const isCustomerChat = activeChannelId.startsWith('customer-') || activeChannelId === 'customer-consultation' || replyingTo?.senderRole === 'Customer';
+  const activeCustomerSession = compiledCustomerSessions.find(s => s.id === activeChannelId);
+
+  // Visible system channels for current user
+  const visibleSystemChannels = systemChannels;
+
+  // Auto-switch away if non-Owner/Admin lands on customer chat
   useEffect(() => {
-    if (!isOwnerOrAdmin && activeChannelId === 'customer-consultation') {
+    if (!isOwnerOrAdmin && isCustomerChat) {
       setActiveChannelId('general');
     }
-  }, [isOwnerOrAdmin, activeChannelId]);
+  }, [isOwnerOrAdmin, isCustomerChat]);
 
   // Active Projects as Channels
   const projectChannels = projects.map(p => ({
@@ -181,6 +237,12 @@ export const LiveChatModule: React.FC<LiveChatModuleProps> = ({ initialChannelId
       return;
     }
 
+    const textToSend = messageText.trim();
+    const currentAtt = attachment;
+    setMessageText('');
+    setAttachment(null);
+    setReplyingTo(null);
+
     const senderName = currentUser?.name || 'Staff SAVZ';
     const senderRole = userRole || 'Owner';
 
@@ -190,18 +252,52 @@ export const LiveChatModule: React.FC<LiveChatModuleProps> = ({ initialChannelId
       senderId: currentUser?.id || 'user-anon',
       senderName,
       senderRole,
-      text: messageText.trim(),
-      attachmentUrl: attachment?.url,
-      attachmentName: attachment?.name,
-      attachmentType: attachment ? 'IMAGE' : undefined,
+      text: textToSend,
+      attachmentUrl: currentAtt?.url,
+      attachmentName: currentAtt?.name,
+      attachmentType: currentAtt ? 'IMAGE' : undefined,
       replyToId: replyingTo?.id,
       replyToText: replyingTo?.text,
       replyToSender: replyingTo?.senderName
     });
 
-    setMessageText('');
-    setAttachment(null);
-    setReplyingTo(null);
+    if (isCustomerChat) {
+      await saveCustomerSession({
+        id: activeChannelId,
+        customerName: activeCustomerSession?.customerName || 'Pelanggan Web',
+        customerPhone: activeCustomerSession?.customerPhone,
+        status: 'OPEN',
+        createdAt: activeCustomerSession?.createdAt || new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        lastMessageText: textToSend
+      });
+    }
+  };
+
+  // Close Customer Session
+  const handleCloseSession = async () => {
+    if (!activeChannelId) return;
+    await updateCustomerSessionStatus(activeChannelId, 'CLOSED', currentUser?.name || 'Admin CS');
+    await addChatMessage({
+      channelId: activeChannelId,
+      senderId: 'system',
+      senderName: 'System CS',
+      senderRole: 'System',
+      text: `✓ Sesi konsultasi telah ditutup (Selesai) oleh ${currentUser?.name || 'Admin CS'}.`
+    });
+  };
+
+  // Re-open Customer Session
+  const handleReopenSession = async () => {
+    if (!activeChannelId) return;
+    await updateCustomerSessionStatus(activeChannelId, 'OPEN');
+    await addChatMessage({
+      channelId: activeChannelId,
+      senderId: 'system',
+      senderName: 'System CS',
+      senderRole: 'System',
+      text: `🔄 Sesi konsultasi dibuka kembali oleh ${currentUser?.name || 'Admin CS'}.`
+    });
   };
 
   // Sender Badge Color Helper
@@ -286,6 +382,102 @@ export const LiveChatModule: React.FC<LiveChatModuleProps> = ({ initialChannelId
         {/* Scrollable Channels List */}
         <div className="flex-1 overflow-y-auto p-2 space-y-4">
           
+          {/* Section 0: Live Chat Pelanggan Web (Owner & Admin only) */}
+          {isOwnerOrAdmin && (
+            <div className="space-y-1.5 pb-2 border-b border-slate-800/80">
+              <div className="px-2 flex items-center justify-between">
+                <div className="flex items-center gap-1.5">
+                  <MessageCircleCode className="w-4 h-4 text-amber-400" />
+                  <span className="text-[10px] font-mono font-bold uppercase text-amber-400 tracking-wider">
+                    Pelanggan Web ({compiledCustomerSessions.length})
+                  </span>
+                </div>
+                {openSessionsCount > 0 && (
+                  <span className="px-1.5 py-0.5 bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 text-[10px] font-bold rounded-md animate-pulse">
+                    {openSessionsCount} Active
+                  </span>
+                )}
+              </div>
+
+              {/* Session Filter Tabs */}
+              <div className="px-1 flex gap-1 text-[10px]">
+                <button
+                  type="button"
+                  onClick={() => setCustomerSessionFilter('ALL')}
+                  className={`px-2 py-0.5 rounded-md font-medium transition-colors cursor-pointer ${
+                    customerSessionFilter === 'ALL' ? 'bg-amber-500 text-slate-950 font-bold' : 'bg-slate-900 text-slate-400 hover:text-white'
+                  }`}
+                >
+                  Semua
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCustomerSessionFilter('OPEN')}
+                  className={`px-2 py-0.5 rounded-md font-medium transition-colors cursor-pointer ${
+                    customerSessionFilter === 'OPEN' ? 'bg-emerald-500 text-slate-950 font-bold' : 'bg-slate-900 text-slate-400 hover:text-white'
+                  }`}
+                >
+                  🟢 Open ({openSessionsCount})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCustomerSessionFilter('CLOSED')}
+                  className={`px-2 py-0.5 rounded-md font-medium transition-colors cursor-pointer ${
+                    customerSessionFilter === 'CLOSED' ? 'bg-slate-700 text-slate-200 font-bold' : 'bg-slate-900 text-slate-400 hover:text-white'
+                  }`}
+                >
+                  🔴 Closed
+                </button>
+              </div>
+
+              {/* Customer Chat Session List */}
+              {filteredCustomerSessions.length === 0 ? (
+                <p className="px-3 py-2 text-[11px] text-slate-500 italic">Belum ada percakapan pelanggan.</p>
+              ) : (
+                filteredCustomerSessions.map(session => {
+                  const isActive = activeChannelId === session.id;
+                  const isClosed = session.status === 'CLOSED';
+                  return (
+                    <button
+                      key={session.id}
+                      type="button"
+                      onClick={() => {
+                        setActiveChannelId(session.id);
+                        setIsMobileListOpen(false);
+                      }}
+                      className={`w-full flex flex-col p-2.5 rounded-xl text-left transition-all text-xs cursor-pointer ${
+                        isActive 
+                          ? 'bg-amber-500 text-slate-950 font-bold shadow-md shadow-amber-500/10' 
+                          : 'text-slate-300 hover:bg-slate-900/80 hover:text-white'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2 mb-0.5">
+                        <span className="font-bold truncate text-xs">
+                          💬 {session.customerName}
+                        </span>
+                        <span className={`px-1.5 py-0.2 rounded text-[9px] font-bold uppercase shrink-0 ${
+                          isClosed 
+                            ? (isActive ? 'bg-slate-900 text-slate-300' : 'bg-slate-800 text-slate-400') 
+                            : (isActive ? 'bg-slate-950 text-emerald-400' : 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30')
+                        }`}>
+                          {isClosed ? 'Closed' : 'Open'}
+                        </span>
+                      </div>
+                      {session.customerPhone && (
+                        <span className={`text-[10px] ${isActive ? 'text-slate-900 font-semibold' : 'text-slate-400'}`}>
+                          📱 {session.customerPhone}
+                        </span>
+                      )}
+                      <p className={`text-[10px] truncate mt-0.5 ${isActive ? 'text-slate-950 font-medium' : 'text-slate-400'}`}>
+                        {session.lastMessageText || 'Memulai chat...'}
+                      </p>
+                    </button>
+                  );
+                })
+              )}
+            </div>
+          )}
+
           {/* Section 1: Saluran Internal */}
           <div className="space-y-1">
             <span className="px-3 text-[10px] font-mono font-bold uppercase text-slate-500 tracking-wider">
@@ -406,36 +598,102 @@ export const LiveChatModule: React.FC<LiveChatModuleProps> = ({ initialChannelId
             {/* Mobile drawer toggle */}
             <button 
               onClick={() => setIsMobileListOpen(true)}
-              className="md:hidden p-2 bg-slate-800 text-slate-300 rounded-xl"
+              className="md:hidden p-2 bg-slate-800 text-slate-300 rounded-xl cursor-pointer"
             >
               <MessageSquare className="w-5 h-5" />
             </button>
 
             <div>
               <div className="flex items-center gap-2">
-                <h3 className="font-bold text-white text-base truncate">
-                  {currentSysChannel ? `#${currentSysChannel.title}` : currentProjChannel ? currentProjChannel.title : activeChannelId}
+                <h3 className="font-bold text-white text-base truncate flex items-center gap-2">
+                  {activeCustomerSession ? (
+                    <>
+                      <MessageCircleCode className="w-5 h-5 text-amber-400 shrink-0" />
+                      <span>💬 Konsultasi: {activeCustomerSession.customerName}</span>
+                    </>
+                  ) : currentSysChannel ? (
+                    `#${currentSysChannel.title}`
+                  ) : currentProjChannel ? (
+                    currentProjChannel.title
+                  ) : (
+                    activeChannelId
+                  )}
                 </h3>
                 {currentProject && (
                   <span className="bg-amber-500/20 text-amber-300 text-[10px] font-mono font-bold px-2 py-0.5 rounded-md border border-amber-500/30">
                     {currentProject.salesOrderNo || currentProject.quotationNo}
                   </span>
                 )}
+                {activeCustomerSession && (
+                  <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold uppercase ${
+                    activeCustomerSession.status === 'CLOSED'
+                      ? 'bg-slate-800 text-slate-400 border border-slate-700'
+                      : 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
+                  }`}>
+                    {activeCustomerSession.status === 'CLOSED' ? '🔴 Selesai (Closed)' : '🟢 Aktif (Open)'}
+                  </span>
+                )}
               </div>
               <p className="text-xs text-slate-400 truncate">
-                {currentSysChannel?.description || currentProjChannel?.description || 'Saluran komunikasi SAVZ ERP'}
+                {activeCustomerSession ? (
+                  activeCustomerSession.customerPhone ? `Pelanggan Website • 📱 WA: ${activeCustomerSession.customerPhone}` : 'Pelanggan Website (Konsultasi Web)'
+                ) : currentSysChannel ? (
+                  currentSysChannel.description
+                ) : currentProjChannel ? (
+                  currentProjChannel.description
+                ) : (
+                  'Saluran komunikasi SAVZ ERP'
+                )}
               </p>
             </div>
           </div>
 
-          {currentProject && (
-            <div className="hidden sm:flex items-center gap-2 shrink-0">
-              <span className="text-xs text-slate-400">Customer: <strong className="text-white">{currentProject.customerName}</strong></span>
-              <span className="px-2.5 py-1 bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 text-xs font-bold rounded-lg">
-                {currentProject.status}
-              </span>
-            </div>
-          )}
+          {/* Action Buttons in Header */}
+          <div className="flex items-center gap-2 shrink-0">
+            {activeCustomerSession && isOwnerOrAdmin && (
+              <>
+                {activeCustomerSession.customerPhone && (
+                  <a
+                    href={`https://wa.me/${activeCustomerSession.customerPhone.replace(/\D/g, '')}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="px-2.5 py-1 bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-400 border border-emerald-500/30 rounded-lg text-xs font-bold transition-all flex items-center gap-1"
+                  >
+                    <span>WA Direct</span>
+                    <ExternalLink className="w-3 h-3" />
+                  </a>
+                )}
+                {activeCustomerSession.status === 'OPEN' ? (
+                  <button
+                    type="button"
+                    onClick={handleCloseSession}
+                    className="px-3 py-1 bg-slate-800 hover:bg-emerald-600 hover:text-white text-emerald-400 border border-emerald-500/30 rounded-lg text-xs font-bold transition-all shadow-sm flex items-center gap-1 cursor-pointer"
+                  >
+                    <CheckCheck className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">Tandai Selesai &</span> Close Chat
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleReopenSession}
+                    className="px-3 py-1 bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/30 rounded-lg text-xs font-bold transition-all shadow-sm flex items-center gap-1 cursor-pointer"
+                  >
+                    <Clock className="w-3.5 h-3.5" />
+                    <span>Buka Sesi Kembali</span>
+                  </button>
+                )}
+              </>
+            )}
+
+            {currentProject && (
+              <div className="hidden sm:flex items-center gap-2 shrink-0">
+                <span className="text-xs text-slate-400">Customer: <strong className="text-white">{currentProject.customerName}</strong></span>
+                <span className="px-2.5 py-1 bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 text-xs font-bold rounded-lg">
+                  {currentProject.status}
+                </span>
+              </div>
+            )}
+          </div>
         </div>
 
         {/* Scrollable Message History Area */}
@@ -470,26 +728,33 @@ export const LiveChatModule: React.FC<LiveChatModuleProps> = ({ initialChannelId
                     </div>
                   )}
 
-                  {/* Single Message Bubble */}
-                  <div className={`flex flex-col group ${isSelf ? 'items-end' : 'items-start'}`}>
-                    
-                    {/* Sender Info Line */}
-                    <div className="flex items-center gap-2 mb-1 px-1">
-                      <span className="text-xs font-bold text-slate-300">{msg.senderName}</span>
-                      <span className={`text-[9px] font-bold px-1.5 py-0.2 rounded border ${getRoleBadgeClass(msg.senderRole)}`}>
-                        {msg.senderRole}
-                      </span>
-                      <span className="text-[10px] text-slate-500">
-                        {new Date(msg.timestamp).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}
+                  {/* System Message vs Single Message Bubble */}
+                  {msg.senderRole === 'System' ? (
+                    <div className="flex justify-center my-2">
+                      <span className="px-3 py-1 bg-slate-950/90 text-amber-300 border border-amber-500/20 rounded-full text-[11px] font-medium shadow-sm flex items-center gap-1.5">
+                        {msg.text}
                       </span>
                     </div>
+                  ) : (
+                    <div className={`flex flex-col group ${isSelf ? 'items-end' : 'items-start'}`}>
+                      
+                      {/* Sender Info Line */}
+                      <div className="flex items-center gap-2 mb-1 px-1">
+                        <span className="text-xs font-bold text-slate-300">{msg.senderName}</span>
+                        <span className={`text-[9px] font-bold px-1.5 py-0.2 rounded border ${getRoleBadgeClass(msg.senderRole)}`}>
+                          {msg.senderRole}
+                        </span>
+                        <span className="text-[10px] text-slate-500">
+                          {new Date(msg.timestamp).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}
+                        </span>
+                      </div>
 
-                    {/* Bubble Content */}
-                    <div className={`relative max-w-lg rounded-2xl p-3.5 shadow-md text-xs leading-relaxed ${
-                      isSelf 
-                        ? 'bg-amber-500 text-slate-950 rounded-tr-none font-medium' 
-                        : 'bg-slate-800/90 text-slate-100 rounded-tl-none border border-slate-700/80'
-                    }`}>
+                      {/* Bubble Content */}
+                      <div className={`relative max-w-lg rounded-2xl p-3.5 shadow-md text-xs leading-relaxed ${
+                        isSelf 
+                          ? 'bg-amber-500 text-slate-950 rounded-tr-none font-medium' 
+                          : 'bg-slate-800/90 text-slate-100 rounded-tl-none border border-slate-700/80'
+                      }`}>
 
                       {/* Quoted Reply Preview */}
                       {msg.replyToText && (
@@ -554,10 +819,9 @@ export const LiveChatModule: React.FC<LiveChatModuleProps> = ({ initialChannelId
                           </button>
                         )}
                       </div>
-
                     </div>
-
                   </div>
+                  )}
                 </React.Fragment>
               );
             })
