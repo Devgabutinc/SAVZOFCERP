@@ -17,14 +17,29 @@ export const FonnteSettingsModal: React.FC<FonnteSettingsModalProps> = ({ isOpen
   const [savedSuccess, setSavedSuccess] = useState(false);
 
   useEffect(() => {
-    if (isOpen) {
+    const syncSettings = () => {
       const settings = getFonnteSettings();
       setToken(settings.token || '');
       setAutoSendClientProgress(settings.autoSendClientProgress ?? true);
       setAutoSendVendorSPK(settings.autoSendVendorSPK ?? true);
+    };
+
+    if (isOpen) {
+      syncSettings();
       setSavedSuccess(false);
       setTestStatus(null);
     }
+
+    const handleUpdated = (e: any) => {
+      if (isOpen) {
+        syncSettings();
+      }
+    };
+
+    window.addEventListener('savz_fonnte_settings_updated', handleUpdated);
+    return () => {
+      window.removeEventListener('savz_fonnte_settings_updated', handleUpdated);
+    };
   }, [isOpen]);
 
   if (!isOpen) return null;

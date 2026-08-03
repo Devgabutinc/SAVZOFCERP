@@ -359,6 +359,33 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setupCollectionSync('chatMessages', initialChatMessages, setChatMessages);
     setupCollectionSync('customerSessions', [], setCustomerSessions);
 
+    // Sync appSettings/fonnte across all connected devices in real time
+    const unsubFonnte = onSnapshot(doc(db, 'appSettings', 'fonnte'), (docSnap) => {
+      if (docSnap.exists()) {
+        const fonnteData = docSnap.data();
+        try {
+          localStorage.setItem('savz_fonnte_settings', JSON.stringify(fonnteData));
+        } catch (e) {
+          console.error('Error caching Fonnte settings from Firestore:', e);
+        }
+      }
+    }, (err) => console.warn('Firestore fonnte settings listener offline:', err));
+    unsubscribes.push(unsubFonnte);
+
+    // Sync appSettings/companyProfile across all connected devices in real time
+    const unsubProfile = onSnapshot(doc(db, 'appSettings', 'companyProfile'), (docSnap) => {
+      if (docSnap.exists()) {
+        const profData = docSnap.data() as CompanyProfile;
+        try {
+          localStorage.setItem('savz_company_profile_config', JSON.stringify(profData));
+          setCompanyProfileState(profData);
+        } catch (e) {
+          console.error('Error caching company profile from Firestore:', e);
+        }
+      }
+    }, (err) => console.warn('Firestore company profile listener offline:', err));
+    unsubscribes.push(unsubProfile);
+
     return () => {
       unsubscribes.forEach(u => u());
     };
@@ -647,6 +674,47 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           cleanUpdates.attachments = await processAttachmentsForStorage(cleanUpdates.attachments);
         }
         await updateDoc(doc(db, 'projects', id), sanitizeForFirestore(cleanUpdates));
+
+        // Auto-sync related SPKs if items, projectName, deadline, or attachments changed
+        if (updates.items || updates.projectName || updates.deadline || updates.attachments) {
+          const linkedSpks = spks.filter(s => s.projectId === id);
+          for (const spk of linkedSpks) {
+            let spkUpdates: Partial<SPK> = {};
+            if (updates.projectName) spkUpdates.projectName = updates.projectName;
+            if (updates.deadline) spkUpdates.deadline = updates.deadline;
+            if (updates.attachments) spkUpdates.attachments = updates.attachments;
+
+            if (updates.items && updates.items.length > 0) {
+              const updatedSpkItems = spk.items.map((spkItem, idx) => {
+                const projMatch = updates.items?.find(p => p.productName === spkItem.productName) || updates.items?.[idx];
+                if (projMatch) {
+                  return {
+                    ...spkItem,
+                    productName: projMatch.productName,
+                    material: projMatch.material,
+                    color: projMatch.color,
+                    furing: projMatch.furing,
+                    sizes: projMatch.sizes || {},
+                    qty: projMatch.qty || spkItem.qty,
+                    sablonType: projMatch.sablonType,
+                    embroideryType: projMatch.embroideryType,
+                    notes: projMatch.notes
+                  };
+                }
+                return spkItem;
+              });
+              spkUpdates.items = updatedSpkItems;
+            }
+
+            const tempFullSpk: SPK = {
+              ...spk,
+              ...spkUpdates
+            };
+            spkUpdates.pdfUrl = getSPKShareableUrl(tempFullSpk);
+
+            await updateDoc(doc(db, 'spks', spk.id), sanitizeForFirestore(spkUpdates));
+          }
+        }
       } catch (e) {
         console.error('Firestore updateProject error:', e);
       }

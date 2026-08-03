@@ -30,11 +30,14 @@ interface EditableSPKItem {
   productName: string;
   qty: number;
   material: string;
+  color?: string;
+  furing?: boolean;
   sizes: { [sizeName: string]: number };
   sablonType: string;
   embroideryType: string;
   ratePerPcs: number;
   totalBudget: number;
+  notes?: string;
 }
 
 export const SPKModule: React.FC = () => {
@@ -202,11 +205,14 @@ export const SPKModule: React.FC = () => {
             productName: pItem.productName,
             qty: pItem.qty,
             material: pItem.material,
+            color: pItem.color,
+            furing: pItem.furing,
             sizes: pItem.sizes || {},
             sablonType: pItem.sablonType || '',
             embroideryType: pItem.embroideryType || '',
             ratePerPcs: 30000,
             totalBudget: pItem.qty * 30000,
+            notes: pItem.notes
           };
         }
       });
@@ -217,11 +223,14 @@ export const SPKModule: React.FC = () => {
         productName: i.productName,
         qty: i.qty,
         material: i.material,
+        color: i.color,
+        furing: i.furing,
         sizes: i.sizes || {},
         sablonType: i.sablonType || '',
         embroideryType: i.embroideryType || '',
         ratePerPcs: i.ratePerPcs || spk.ratePerPcs || 30000,
         totalBudget: i.totalBudget || (i.qty * (i.ratePerPcs || spk.ratePerPcs || 30000)),
+        notes: i.notes
       })));
     }
     setIsModalOpen(true);
@@ -244,11 +253,14 @@ export const SPKModule: React.FC = () => {
         productName: item.productName,
         qty: item.qty,
         material: item.material,
+        color: item.color,
+        furing: item.furing,
         sizes: item.sizes || {},
         sablonType: item.sablonType || '',
         embroideryType: item.embroideryType || '',
         ratePerPcs: defaultRate,
         totalBudget: item.qty * defaultRate,
+        notes: item.notes
       }));
       setSelectedItemsState(items);
     } else {
@@ -318,11 +330,14 @@ export const SPKModule: React.FC = () => {
       productName: item.productName,
       qty: item.qty,
       material: item.material,
+      color: item.color,
+      furing: item.furing,
       sizes: item.sizes,
       sablonType: item.sablonType,
       embroideryType: item.embroideryType,
       ratePerPcs: item.ratePerPcs,
       totalBudget: item.totalBudget,
+      notes: item.notes
     }));
 
     if (editingSPK) {
@@ -369,7 +384,8 @@ export const SPKModule: React.FC = () => {
             vendorType: created.vendorType,
             deadline: created.deadline,
             notes: created.notes,
-            pdfUrl: created.pdfUrl
+            pdfUrl: created.pdfUrl,
+            items: created.items
           },
           vendor.phone,
           false // Background auto-trigger without popup
@@ -409,7 +425,8 @@ export const SPKModule: React.FC = () => {
         vendorType: spk.vendorType,
         deadline: spk.deadline,
         notes: spk.notes,
-        pdfUrl: spk.pdfUrl
+        pdfUrl: spk.pdfUrl,
+        items: spk.items
       },
       phone,
       true // fallback ke wa.me jika token Fonnte tidak diisi
@@ -1339,10 +1356,10 @@ export const SPKModule: React.FC = () => {
                       </thead>
                       <tbody className="divide-y divide-slate-200">
                         {(previewingSPK.items || []).map((item, idx) => {
-                          const sizeStr = Object.entries(item.sizes || {})
-                            .filter(([_, q]) => Number(q) > 0)
-                            .map(([s, q]) => `${s}: ${q}`)
-                            .join(' | ');
+                          const sizeEntries = Object.entries(item.sizes || {}).filter(([_, q]) => Number(q) > 0);
+                          const sizeStr = sizeEntries.length > 0
+                            ? sizeEntries.map(([s, q]) => `${s}: ${q}`).join(' | ')
+                            : (item.notes || 'Custom Size / Request');
 
                           return (
                             <tr key={idx} className="hover:bg-slate-50">
@@ -1350,16 +1367,25 @@ export const SPKModule: React.FC = () => {
                                 <div className="font-bold text-slate-900">{item.productName}</div>
                                 <div className="text-[11px] text-slate-600 mt-0.5">
                                   Bahan: <strong className="text-slate-800">{item.material}</strong>
+                                  {item.color && <span> | Warna: <strong className="text-slate-800">{item.color}</strong></span>}
+                                  <span className="ml-2 font-semibold text-amber-700">
+                                    {item.furing ? '[Ada Furing]' : '[Tanpa Furing]'}
+                                  </span>
                                 </div>
                                 <div className="text-[11px] text-slate-500">
                                   Sablon: {item.sablonType || '-'} | Bordir: {item.embroideryType || '-'}
                                 </div>
+                                {item.notes && (
+                                  <div className="text-[11px] text-amber-800 italic mt-0.5">
+                                    Catatan Item / Size Custom: {item.notes}
+                                  </div>
+                                )}
                               </td>
                               <td className="p-2.5 text-center font-bold text-slate-900 text-sm">
                                 {item.qty} pcs
                               </td>
                               <td className="p-2.5 font-mono text-[11px] text-slate-700">
-                                {sizeStr || 'Free Size'}
+                                {sizeStr}
                               </td>
                             </tr>
                           );

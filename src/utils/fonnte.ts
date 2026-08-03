@@ -1,3 +1,7 @@
+import { doc, setDoc } from 'firebase/firestore';
+import { db } from '../lib/firebase';
+import { SPKItem } from '../types';
+
 export interface FonnteSettings {
   token: string;
   autoSendClientProgress: boolean; // Auto WA to client on Kanban move
@@ -29,6 +33,11 @@ export const getFonnteSettings = (): FonnteSettings => {
 export const saveFonnteSettings = (settings: FonnteSettings): void => {
   try {
     localStorage.setItem('savz_fonnte_settings', JSON.stringify(settings));
+    window.dispatchEvent(new CustomEvent('savz_fonnte_settings_updated', { detail: settings }));
+    // Sync to Firestore for multi-device availability
+    setDoc(doc(db, 'appSettings', 'fonnte'), settings).catch(err => {
+      console.error('Error syncing Fonnte settings to Firestore:', err);
+    });
   } catch (e) {
     console.error('Error saving Fonnte settings:', e);
   }
@@ -216,11 +225,32 @@ export const sendVendorSPKWA = async (
     deadline: string;
     notes?: string;
     pdfUrl?: string;
+    items?: SPKItem[];
   },
   vendorPhone: string,
   allowFallback: boolean = false
 ): Promise<{ success: boolean; message: string }> => {
   const shareLink = spk.pdfUrl || `${window.location.origin}${window.location.pathname}?spk=${encodeURIComponent(spk.spkNo)}`;
+
+  let itemsDetailText = '';
+  if (spk.items && spk.items.length > 0) {
+    itemsDetailText = spk.items.map((it, idx) => {
+      const sizeEntries = Object.entries(it.sizes || {}).filter(([_, q]) => Number(q) > 0);
+      const sizeBreakdown = sizeEntries.length > 0
+        ? sizeEntries.map(([s, q]) => `${s}: ${q}`).join(' | ')
+        : (it.notes || 'Custom Size / Free Size');
+
+      const furingStr = it.furing ? 'Ada Furing (YES)' : 'Tanpa Furing (NO)';
+      const colorStr = it.color ? ` | Warna: ${it.color}` : '';
+      const notesStr = it.notes ? `\n   📝 Catatan Item: ${it.notes}` : '';
+
+      return `${idx + 1}. *${it.productName}* (${it.qty} pcs)
+   • Bahan: ${it.material}${colorStr}
+   • Furing: *${furingStr}*
+   • Ukuran / Sizes: *${sizeBreakdown}*
+   • Sablon: ${it.sablonType || '-'} | Bordir: ${it.embroideryType || '-'}${notesStr}`;
+    }).join('\n\n');
+  }
 
   const message = 
 `*SURAT PERINTAH KERJA (SPK) - SAVZ.OFC*
@@ -232,9 +262,13 @@ Berikut diterbitkan Surat Perintah Kerja (SPK) resmi dari SAVZ.OFC:
 📋 *No. SPK:* ${spk.spkNo}
 📦 *Project:* ${spk.projectName}
 ⏰ *Target Deadline:* ${spk.deadline}
-📝 *Instruksi Work Order:* ${spk.notes || 'Kerjakan presisi sesuai toleransi standar SAVZ.OFC'}
 
-📄 *Lihat / Download SPK:*
+👕 *RINCIAN SPESIFIKASI & UKURAN PESANAN:*
+${itemsDetailText || '- Sesuai lampiran dokumen PDF'}
+
+📝 *Instruksi Work Order:* ${spk.notes || 'Kerjakan presisi sesuai toleransi standar SAVZ.OFC.'}
+
+📄 *Lihat / Download SPK Resmi:*
 ${shareLink}
 
 Mohon segera diproses dan dikerjakan sesuai spesifikasi. Terima kasih!`;

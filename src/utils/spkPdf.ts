@@ -74,21 +74,32 @@ export const generateSPKPDFDoc = (spk: SPK) => {
     doc.text(item.productName, 18, y);
 
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(9);
-    doc.text(`Bahan: ${item.material}`, 18, y + 5);
-    doc.text(`Sablon: ${item.sablonType} | Bordir: ${item.embroideryType}`, 18, y + 10);
+    doc.setFontSize(8.5);
+    const colorStr = item.color ? ` | Warna: ${item.color}` : '';
+    const furingStr = item.furing ? ' [Ada Furing]' : ' [Tanpa Furing]';
+    doc.text(`Bahan: ${item.material}${colorStr}${furingStr}`, 18, y + 4.5);
+    doc.text(`Sablon: ${item.sablonType || '-'} | Bordir: ${item.embroideryType || '-'}`, 18, y + 9);
+    
+    if (item.notes) {
+      doc.setFont('helvetica', 'italic');
+      doc.setFontSize(8);
+      doc.text(`Catatan: ${item.notes}`, 18, y + 13.5, { maxWidth: 100 });
+    }
 
     doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9.5);
     doc.text(`${item.qty} pcs`, 120, y);
 
-    const sizeStr = Object.entries(item.sizes || {})
-      .filter(([_, q]) => Number(q) > 0)
-      .map(([s, q]) => `${s}:${q}`)
-      .join(' | ');
+    const sizeEntries = Object.entries(item.sizes || {}).filter(([_, q]) => Number(q) > 0);
+    const sizeStr = sizeEntries.length > 0
+      ? sizeEntries.map(([s, q]) => `${s}:${q}`).join(' | ')
+      : (item.notes || 'Free Size / Custom');
+      
     doc.setFont('helvetica', 'normal');
-    doc.text(sizeStr || 'Free Size', 150, y);
+    doc.setFontSize(8.5);
+    doc.text(sizeStr, 150, y, { maxWidth: 45 });
 
-    y += 18;
+    y += item.notes ? 22 : 18;
   });
 
   y += 10;

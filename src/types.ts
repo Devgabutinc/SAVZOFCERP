@@ -183,11 +183,14 @@ export interface SPKItem {
   productName: string;
   qty: number;
   material: string;
+  color?: string;
+  furing?: boolean;
   sizes: { [sizeName: string]: number };
   sablonType: string;
   embroideryType: string;
   ratePerPcs?: number;
   totalBudget?: number;
+  notes?: string;
 }
 
 export interface SPK {

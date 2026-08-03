@@ -1,5 +1,7 @@
 import { CompanyProfile } from '../types';
 import { SAVZ_LOGO_BASE64 } from './logoBase64';
+import { doc, setDoc } from 'firebase/firestore';
+import { db } from '../lib/firebase';
 
 export const DEFAULT_COMPANY_PROFILE: CompanyProfile = {
   companyName: 'savz.ofc',
@@ -39,9 +41,12 @@ export const getCompanyProfile = (): CompanyProfile => {
 export const saveCompanyProfile = (profile: CompanyProfile): void => {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(profile));
-    // Dispatch custom event so all active components update immediately
     window.dispatchEvent(new CustomEvent('savz_company_profile_updated', { detail: profile }));
+    // Sync to Firestore for multi-device sync
+    setDoc(doc(db, 'appSettings', 'companyProfile'), profile).catch(err => {
+      console.error('Error syncing company profile to Firestore:', err);
+    });
   } catch (e) {
-    console.error('Error saving company profile to localStorage:', e);
+    console.error('Error saving company profile:', e);
   }
 };

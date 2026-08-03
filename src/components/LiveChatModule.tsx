@@ -469,12 +469,19 @@ export const LiveChatModule: React.FC<LiveChatModuleProps> = ({ initialChannelId
                   const isActive = activeChannelId === session.id;
                   const isClosed = session.status === 'CLOSED';
                   return (
-                    <button
+                    <div
                       key={session.id}
-                      type="button"
+                      role="button"
+                      tabIndex={0}
                       onClick={() => {
                         setActiveChannelId(session.id);
                         setIsMobileListOpen(false);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          setActiveChannelId(session.id);
+                          setIsMobileListOpen(false);
+                        }
                       }}
                       className={`w-full flex flex-col p-2.5 rounded-xl text-left transition-all text-xs cursor-pointer ${
                         isActive 
@@ -521,7 +528,7 @@ export const LiveChatModule: React.FC<LiveChatModuleProps> = ({ initialChannelId
                       <p className={`text-[10px] truncate mt-0.5 ${isActive ? 'text-slate-950 font-medium' : 'text-slate-400'}`}>
                         {session.lastMessageText || 'Memulai chat...'}
                       </p>
-                    </button>
+                    </div>
                   );
                 })
               )}
