@@ -74,9 +74,11 @@ interface ERPContextType {
   chatMessages: ChatMessage[];
   addChatMessage: (msg: Omit<ChatMessage, 'id' | 'timestamp'>) => Promise<ChatMessage>;
   deleteChatMessage: (id: string) => Promise<void>;
+  clearChannelMessages: (channelId: string) => Promise<void>;
   customerSessions: CustomerChatSession[];
   saveCustomerSession: (session: CustomerChatSession) => Promise<void>;
   updateCustomerSessionStatus: (sessionId: string, status: 'OPEN' | 'CLOSED', closedBy?: string) => Promise<void>;
+  deleteCustomerSession: (sessionId: string) => Promise<void>;
   currentUser: UserAccount | null;
   setCurrentUser: (user: UserAccount | null) => void;
   logoutUser: () => void;
@@ -425,6 +427,15 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
+  const clearChannelMessages = async (channelId: string) => {
+    try {
+      const msgsToDelete = chatMessages.filter(m => m.channelId === channelId);
+      await Promise.all(msgsToDelete.map(m => deleteDoc(doc(db, 'chatMessages', m.id))));
+    } catch (e) {
+      console.error('Error clearing channel messages from Firestore:', e);
+    }
+  };
+
   const saveCustomerSession = async (session: CustomerChatSession) => {
     try {
       await setDoc(doc(db, 'customerSessions', session.id), sanitizeForFirestore(session), { merge: true });
@@ -444,6 +455,15 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     } catch (e) {
       console.error('Error updating customer session status:', e);
     }
+  };
+
+  const deleteCustomerSession = async (sessionId: string) => {
+    try {
+      await deleteDoc(doc(db, 'customerSessions', sessionId));
+    } catch (e) {
+      console.error('Error deleting customer session doc:', e);
+    }
+    await clearChannelMessages(sessionId);
   };
 
   // Reset & re-seed Firebase Database
@@ -1452,9 +1472,11 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         chatMessages,
         addChatMessage,
         deleteChatMessage,
+        clearChannelMessages,
         customerSessions,
         saveCustomerSession,
         updateCustomerSessionStatus,
+        deleteCustomerSession,
         currentUser,
         setCurrentUser,
         logoutUser,

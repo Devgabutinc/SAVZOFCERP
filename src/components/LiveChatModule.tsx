@@ -37,11 +37,13 @@ export const LiveChatModule: React.FC<LiveChatModuleProps> = ({ initialChannelId
     chatMessages, 
     addChatMessage, 
     deleteChatMessage, 
+    clearChannelMessages,
     projects, 
     userRole,
     customerSessions,
     updateCustomerSessionStatus,
-    saveCustomerSession
+    saveCustomerSession,
+    deleteCustomerSession
   } = useERP();
 
   const [activeChannelId, setActiveChannelId] = useState<string>(initialChannelId || 'general');
@@ -306,6 +308,29 @@ export const LiveChatModule: React.FC<LiveChatModuleProps> = ({ initialChannelId
     });
   };
 
+  // Delete Customer Session & messages (Permanent delete)
+  const handleDeleteSession = async (sessionId?: string, sessionName?: string) => {
+    const targetId = sessionId || activeChannelId;
+    if (!targetId) return;
+    const name = sessionName || (activeCustomerSession ? activeCustomerSession.customerName : 'pelanggan ini');
+    if (!window.confirm(`Hapus sesi chat & seluruh riwayat pesan dengan ${name}? Sesi akan dihapus permanen agar tidak menumpuk.`)) {
+      return;
+    }
+    await deleteCustomerSession(targetId);
+    if (targetId === activeChannelId) {
+      setActiveChannelId('general');
+    }
+  };
+
+  // Clear Channel Messages (Bersihkan Isi Chat Channel)
+  const handleClearChannelMessages = async () => {
+    if (!activeChannelId) return;
+    if (!window.confirm(`Bersihkan seluruh isi pesan pada saluran ini? Pesan akan dihapus permanen.`)) {
+      return;
+    }
+    await clearChannelMessages(activeChannelId);
+  };
+
   // Sender Badge Color Helper
   const getRoleBadgeClass = (role: string) => {
     switch (role) {
@@ -461,13 +486,32 @@ export const LiveChatModule: React.FC<LiveChatModuleProps> = ({ initialChannelId
                         <span className="font-bold truncate text-xs">
                           💬 {session.customerName}
                         </span>
-                        <span className={`px-1.5 py-0.2 rounded text-[9px] font-bold uppercase shrink-0 ${
-                          isClosed 
-                            ? (isActive ? 'bg-slate-900 text-slate-300' : 'bg-slate-800 text-slate-400') 
-                            : (isActive ? 'bg-slate-950 text-emerald-400' : 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30')
-                        }`}>
-                          {isClosed ? 'Closed' : 'Open'}
-                        </span>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <span className={`px-1.5 py-0.2 rounded text-[9px] font-bold uppercase ${
+                            isClosed 
+                              ? (isActive ? 'bg-slate-900 text-slate-300' : 'bg-slate-800 text-slate-400') 
+                              : (isActive ? 'bg-slate-950 text-emerald-400' : 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30')
+                          }`}>
+                            {isClosed ? 'Closed' : 'Open'}
+                          </span>
+                          {isOwnerOrAdmin && (
+                            <button
+                              type="button"
+                              title="Hapus sesi chat pelanggan"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleDeleteSession(session.id, session.customerName);
+                              }}
+                              className={`p-1 rounded transition-all cursor-pointer ${
+                                isActive 
+                                  ? 'text-slate-900 hover:bg-slate-900 hover:text-red-400' 
+                                  : 'text-slate-500 hover:text-red-400 hover:bg-red-500/10'
+                              }`}
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
                       </div>
                       {session.customerPhone && (
                         <span className={`text-[10px] ${isActive ? 'text-slate-900 font-semibold' : 'text-slate-400'}`}>
@@ -688,7 +732,28 @@ export const LiveChatModule: React.FC<LiveChatModuleProps> = ({ initialChannelId
                     <span>Buka Sesi Kembali</span>
                   </button>
                 )}
+                <button
+                  type="button"
+                  onClick={() => handleDeleteSession()}
+                  title="Hapus sesi chat & riwayat pesan secara permanen"
+                  className="px-2.5 py-1 bg-red-500/10 hover:bg-red-600 hover:text-white text-red-400 border border-red-500/30 rounded-lg text-xs font-bold transition-all shadow-sm flex items-center gap-1 cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Hapus Topik / Sesi</span>
+                </button>
               </>
+            )}
+
+            {isOwnerOrAdmin && !activeCustomerSession && filteredMessages.length > 0 && (
+              <button
+                type="button"
+                onClick={handleClearChannelMessages}
+                title="Bersihkan seluruh riwayat pesan di channel ini"
+                className="px-2.5 py-1 bg-slate-800 hover:bg-red-500/20 text-slate-400 hover:text-red-400 border border-slate-700/80 hover:border-red-500/30 rounded-lg text-xs font-medium transition-all flex items-center gap-1 cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Bersihkan Chat</span>
+              </button>
             )}
 
             {currentProject && (
@@ -815,7 +880,7 @@ export const LiveChatModule: React.FC<LiveChatModuleProps> = ({ initialChannelId
                         >
                           <CornerUpLeft className="w-3.5 h-3.5" />
                         </button>
-                        {(isSelf || userRole === 'Owner') && (
+                        {(isSelf || isOwnerOrAdmin) && (
                           <button 
                             onClick={() => deleteChatMessage(msg.id)}
                             title="Hapus pesan"
