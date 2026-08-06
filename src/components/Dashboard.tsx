@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useERP } from '../context/ERPContext';
 import { 
   DollarSign, 
@@ -8,11 +8,18 @@ import {
   CheckCircle, 
   Clock, 
   ArrowUpRight, 
-  ArrowDownRight,
   Briefcase,
   Users,
   Truck,
-  Sparkles
+  Sparkles,
+  ShoppingBag,
+  Package,
+  Layers,
+  Shirt,
+  Box,
+  Tag,
+  PieChart,
+  CheckCircle2
 } from 'lucide-react';
 import { 
   BarChart, 
@@ -27,6 +34,7 @@ import {
 
 export const Dashboard: React.FC<{ onNavigate: (tab: any) => void }> = ({ onNavigate }) => {
   const { projects, customers, vendors, financeTransactions, getAllProjectsProfitReports, companyProfile } = useERP();
+  const [volumeFilter, setVolumeFilter] = useState<'active' | 'all'>('active');
 
   const profitReports = getAllProjectsProfitReports();
 
@@ -52,6 +60,79 @@ export const Dashboard: React.FC<{ onNavigate: (tab: any) => void }> = ({ onNavi
 
   const todayStr = new Date().toISOString().split('T')[0];
   const delayedProjectsCount = projects.filter(p => p.deadline < todayStr && p.status !== 'Closed' && p.status !== 'Delivered').length;
+
+  // Active Sales Orders (SO) & Quantity Metrics
+  const activeSOProjects = projects.filter(p => (p.salesOrderNo || p.status !== 'Quotation') && p.status !== 'Closed' && p.status !== 'Cancelled');
+  const allSOProjects = projects.filter(p => p.salesOrderNo || p.status !== 'Quotation');
+  
+  const activeTotalQtyPcs = activeSOProjects.reduce((sum, p) => 
+    sum + (p.items || []).reduce((iSum, item) => iSum + (Number(item.qty) || 0), 0), 0
+  );
+
+  const completedTotalQtyPcs = projects.filter(p => p.status === 'Closed' || p.status === 'Delivered').reduce((sum, p) => 
+    sum + (p.items || []).reduce((iSum, item) => iSum + (Number(item.qty) || 0), 0), 0
+  );
+
+  const allTimeTotalQtyPcs = projects.reduce((sum, p) => 
+    sum + (p.items || []).reduce((iSum, item) => iSum + (Number(item.qty) || 0), 0), 0
+  );
+
+  // Categorize Product Logic
+  const getProductCategory = (productName: string = ''): string => {
+    const lower = productName.toLowerCase();
+    if (lower.includes('kaos') || lower.includes('polo') || lower.includes('tshirt') || lower.includes('t-shirt') || lower.includes('jersey') || lower.includes('raglan') || lower.includes('singlet')) {
+      return 'Kaos, Polo & Jersey';
+    }
+    if (lower.includes('jaket') || lower.includes('hoodie') || lower.includes('sweater') || lower.includes('rompi') || lower.includes('vest') || lower.includes('varsity') || lower.includes('parka') || lower.includes('windbreaker') || lower.includes('outer')) {
+      return 'Jaket, Hoodie & Rompi';
+    }
+    if (lower.includes('kemeja') || lower.includes('pdl') || lower.includes('pdh') || lower.includes('wearpack') || lower.includes('seragam') || lower.includes('blazer') || lower.includes('jas') || lower.includes('tactical')) {
+      return 'Kemeja, PDL/PDH & Wearpack';
+    }
+    if (lower.includes('celana') || lower.includes('chino') || lower.includes('jeans') || lower.includes('short') || lower.includes('pants') || lower.includes('jogger')) {
+      return 'Celana & Pants';
+    }
+    if (lower.includes('topi') || lower.includes('tas') || lower.includes('rimba') || lower.includes('tote') || lower.includes('pouch') || lower.includes('lanyard') || lower.includes('goodie') || lower.includes('masker') || lower.includes('slayer') || lower.includes('handuk')) {
+      return 'Topi, Tas & Aksesoris';
+    }
+    return 'Lainnya / Custom';
+  };
+
+  // Category Aggregation
+  const categoryConfig: { [key: string]: { icon: any; color: string; bg: string; border: string; bar: string } } = {
+    'Kaos, Polo & Jersey': { icon: Shirt, color: 'text-blue-400', bg: 'bg-blue-500/10', border: 'border-blue-500/30', bar: 'bg-blue-500' },
+    'Jaket, Hoodie & Rompi': { icon: Box, color: 'text-amber-400', bg: 'bg-amber-500/10', border: 'border-amber-500/30', bar: 'bg-amber-500' },
+    'Kemeja, PDL/PDH & Wearpack': { icon: Layers, color: 'text-emerald-400', bg: 'bg-emerald-500/10', border: 'border-emerald-500/30', bar: 'bg-emerald-500' },
+    'Celana & Pants': { icon: Tag, color: 'text-purple-400', bg: 'bg-purple-500/10', border: 'border-purple-500/30', bar: 'bg-purple-500' },
+    'Topi, Tas & Aksesoris': { icon: Package, color: 'text-cyan-400', bg: 'bg-cyan-500/10', border: 'border-cyan-500/30', bar: 'bg-cyan-500' },
+    'Lainnya / Custom': { icon: PieChart, color: 'text-slate-400', bg: 'bg-slate-500/10', border: 'border-slate-500/30', bar: 'bg-slate-500' }
+  };
+
+  const categoriesMap: { [catName: string]: { activeQty: number; allQty: number; activeItems: number; allItems: number } } = {
+    'Kaos, Polo & Jersey': { activeQty: 0, allQty: 0, activeItems: 0, allItems: 0 },
+    'Jaket, Hoodie & Rompi': { activeQty: 0, allQty: 0, activeItems: 0, allItems: 0 },
+    'Kemeja, PDL/PDH & Wearpack': { activeQty: 0, allQty: 0, activeItems: 0, allItems: 0 },
+    'Celana & Pants': { activeQty: 0, allQty: 0, activeItems: 0, allItems: 0 },
+    'Topi, Tas & Aksesoris': { activeQty: 0, allQty: 0, activeItems: 0, allItems: 0 },
+    'Lainnya / Custom': { activeQty: 0, allQty: 0, activeItems: 0, allItems: 0 },
+  };
+
+  projects.forEach(p => {
+    const isActive = p.status !== 'Closed' && p.status !== 'Cancelled';
+    (p.items || []).forEach(item => {
+      const cat = getProductCategory(item.productName);
+      const qty = Number(item.qty) || 0;
+      if (!categoriesMap[cat]) {
+        categoriesMap[cat] = { activeQty: 0, allQty: 0, activeItems: 0, allItems: 0 };
+      }
+      categoriesMap[cat].allQty += qty;
+      categoriesMap[cat].allItems += 1;
+      if (isActive) {
+        categoriesMap[cat].activeQty += qty;
+        categoriesMap[cat].activeItems += 1;
+      }
+    });
+  });
 
   // Chart Data
   const chartData = profitReports.map(r => ({
@@ -208,6 +289,174 @@ export const Dashboard: React.FC<{ onNavigate: (tab: any) => void }> = ({ onNavi
           <ArrowUpRight className="w-4 h-4 text-slate-500" />
         </button>
 
+      </div>
+
+      {/* Active SO & Volume Quantity Breakdown (Pcs by Category) */}
+      <div className="bg-slate-900 p-5 sm:p-6 rounded-2xl border border-slate-800 shadow-xl space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800 pb-4">
+          <div>
+            <div className="flex items-center gap-2.5">
+              <div className="p-2 bg-amber-500/10 text-amber-400 border border-amber-500/20 rounded-xl">
+                <ShoppingBag className="w-5 h-5" />
+              </div>
+              <div>
+                <h2 className="text-base font-bold text-white flex items-center gap-2">
+                  <span>Monitor Active Sales Orders (SO) & Volume Produksi (Pcs)</span>
+                </h2>
+                <p className="text-xs text-slate-400">
+                  Ringkasan kuantitas pesanan aktif dan rincian total pcs per kategori produk
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 self-start sm:self-auto bg-slate-950 p-1 rounded-xl border border-slate-800 text-xs">
+            <button
+              onClick={() => setVolumeFilter('active')}
+              className={`px-3 py-1.5 rounded-lg font-bold transition-all cursor-pointer ${
+                volumeFilter === 'active'
+                  ? 'bg-amber-500 text-slate-950 shadow-md'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              Project Aktif ({activeSOProjects.length} SO)
+            </button>
+            <button
+              onClick={() => setVolumeFilter('all')}
+              className={`px-3 py-1.5 rounded-lg font-bold transition-all cursor-pointer ${
+                volumeFilter === 'all'
+                  ? 'bg-amber-500 text-slate-950 shadow-md'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              Semua Project ({projects.length} Total)
+            </button>
+          </div>
+        </div>
+
+        {/* Volume Header Stats Cards */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+          <button
+            onClick={() => onNavigate('sales-orders')}
+            className="p-4 bg-slate-950/80 hover:bg-slate-800/80 rounded-xl border border-slate-800/80 text-left transition-all group cursor-pointer"
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Active SO (Sales Orders)</span>
+              <div className="p-1.5 bg-blue-500/10 text-blue-400 rounded-lg group-hover:scale-110 transition-transform">
+                <ShoppingBag className="w-4 h-4" />
+              </div>
+            </div>
+            <div className="mt-2 flex items-baseline gap-2">
+              <span className="text-2xl font-black text-white">{activeSOProjects.length}</span>
+              <span className="text-xs font-semibold text-blue-400">Order Aktif</span>
+            </div>
+            <p className="text-[11px] text-slate-400 mt-1">Dari total {allSOProjects.length} SO terdaftar</p>
+          </button>
+
+          <div className="p-4 bg-slate-950/80 rounded-xl border border-slate-800/80">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Qty Produksi Aktif</span>
+              <div className="p-1.5 bg-amber-500/10 text-amber-400 rounded-lg">
+                <Package className="w-4 h-4" />
+              </div>
+            </div>
+            <div className="mt-2 flex items-baseline gap-2">
+              <span className="text-2xl font-black text-amber-400">{activeTotalQtyPcs.toLocaleString('id-ID')}</span>
+              <span className="text-xs font-bold text-amber-300">Pcs</span>
+            </div>
+            <p className="text-[11px] text-slate-400 mt-1">Sedang dikerjakan di vendor / workshop</p>
+          </div>
+
+          <div className="p-4 bg-slate-950/80 rounded-xl border border-slate-800/80">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Qty Selesai & Lunas</span>
+              <div className="p-1.5 bg-emerald-500/10 text-emerald-400 rounded-lg">
+                <CheckCircle2 className="w-4 h-4" />
+              </div>
+            </div>
+            <div className="mt-2 flex items-baseline gap-2">
+              <span className="text-2xl font-black text-emerald-400">{completedTotalQtyPcs.toLocaleString('id-ID')}</span>
+              <span className="text-xs font-bold text-emerald-300">Pcs</span>
+            </div>
+            <p className="text-[11px] text-slate-400 mt-1">Project status Closed / Delivered</p>
+          </div>
+
+          <div className="p-4 bg-slate-950/80 rounded-xl border border-slate-800/80">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Total Volume All-Time</span>
+              <div className="p-1.5 bg-purple-500/10 text-purple-400 rounded-lg">
+                <Layers className="w-4 h-4" />
+              </div>
+            </div>
+            <div className="mt-2 flex items-baseline gap-2">
+              <span className="text-2xl font-black text-purple-300">{allTimeTotalQtyPcs.toLocaleString('id-ID')}</span>
+              <span className="text-xs font-bold text-purple-200">Pcs</span>
+            </div>
+            <p className="text-[11px] text-slate-400 mt-1">Akumulasi seluruh produksi konveksi</p>
+          </div>
+        </div>
+
+        {/* Category Breakdown Grid */}
+        <div className="space-y-3 pt-2">
+          <div className="flex items-center justify-between">
+            <h3 className="text-xs font-bold text-slate-300 uppercase tracking-wider flex items-center gap-2">
+              <span>Rincian Volume Pcs Per Kategori Produk</span>
+              <span className="text-[10px] bg-slate-800 text-amber-400 px-2 py-0.5 rounded-full font-semibold border border-slate-700">
+                {volumeFilter === 'active' ? 'Filter: Project Aktif' : 'Filter: All Time'}
+              </span>
+            </h3>
+            <span className="text-xs text-slate-400">
+              Total Target Display: <strong className="text-white">{(volumeFilter === 'active' ? activeTotalQtyPcs : allTimeTotalQtyPcs).toLocaleString('id-ID')} Pcs</strong>
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {Object.entries(categoriesMap).map(([catName, data]) => {
+              const conf = categoryConfig[catName] || categoryConfig['Lainnya / Custom'];
+              const IconComp = conf.icon;
+              const currentQty = volumeFilter === 'active' ? data.activeQty : data.allQty;
+              const currentItemsCount = volumeFilter === 'active' ? data.activeItems : data.allItems;
+              const baseTotal = volumeFilter === 'active' ? activeTotalQtyPcs : allTimeTotalQtyPcs;
+              const percent = baseTotal > 0 ? Math.round((currentQty / baseTotal) * 100) : 0;
+
+              return (
+                <div key={catName} className="p-4 bg-slate-950/90 rounded-xl border border-slate-800/80 hover:border-slate-700 transition-colors space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2.5">
+                      <div className={`p-2 ${conf.bg} ${conf.color} border ${conf.border} rounded-xl`}>
+                        <IconComp className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <div className="font-bold text-white text-xs sm:text-sm">{catName}</div>
+                        <div className="text-[11px] text-slate-400">{currentItemsCount} Item Varian</div>
+                      </div>
+                    </div>
+                    <span className={`text-xs font-extrabold px-2 py-0.5 rounded-full ${conf.bg} ${conf.color} border ${conf.border}`}>
+                      {percent}%
+                    </span>
+                  </div>
+
+                  <div>
+                    <div className="flex items-baseline justify-between mb-1.5">
+                      <span className="text-slate-400 text-xs font-semibold">Total Jumlah Qty:</span>
+                      <span className="text-lg font-black text-white">
+                        {currentQty.toLocaleString('id-ID')} <span className="text-xs text-amber-400 font-bold">Pcs</span>
+                      </span>
+                    </div>
+
+                    {/* Progress Bar */}
+                    <div className="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
+                      <div 
+                        className={`h-full ${conf.bar} transition-all duration-500 rounded-full`}
+                        style={{ width: `${Math.min(100, Math.max(percent > 0 ? percent : (currentQty > 0 ? 5 : 0)))}%` }}
+                      />
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
       </div>
 
       {/* Profit per Project Chart */}
