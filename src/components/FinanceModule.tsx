@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useERP } from '../context/ERPContext';
 import { FinanceTransaction, BankAccount, TransactionCategory, FixedAsset, DebtItem, isIncomeTransaction } from '../types';
+import { downloadCashFlowPDF, downloadJournalPDF } from '../utils/financePdf';
 import { 
   NeracaView, 
   HutangPiutangView, 
@@ -159,6 +160,14 @@ export const FinanceModule: React.FC = () => {
       return true;
     }
     return true;
+  };
+
+  const getPeriodLabel = () => {
+    return periodType === 'today' ? 'Hari Ini' :
+      periodType === 'this_month' ? 'Bulan Ini' :
+      periodType === 'last_month' ? 'Bulan Lalu' :
+      periodType === 'this_year' ? 'Tahun Ini' :
+      periodType === 'custom' ? `Kustom (${startDate || 'Awal'} s.d ${endDate || 'Sekarang'})` : 'Semua Data';
   };
 
   // Form Tx (Pengeluaran)
@@ -1047,6 +1056,14 @@ export const FinanceModule: React.FC = () => {
             <span className="text-sm font-bold text-white">
               Riwayat Transaksi Keuangan ({filteredTransactions.length})
             </span>
+            <button
+              onClick={() => downloadJournalPDF(filteredTransactions, filterType, getPeriodLabel(), transactionCategories)}
+              className="inline-flex items-center gap-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold px-3 py-1.5 rounded-xl transition-all text-xs shadow-md shrink-0 cursor-pointer ml-2"
+              title="Download PDF Riwayat Jurnal Transaksi Keuangan"
+            >
+              <Printer className="w-3.5 h-3.5 text-slate-950" />
+              <span>Cetak Jurnal PDF</span>
+            </button>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -1417,10 +1434,11 @@ export const FinanceModule: React.FC = () => {
               </div>
 
               <button
-                onClick={() => setIsPrintModalOpen(true)}
-                className="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-3.5 py-2 rounded-xl transition-colors text-xs shadow-md"
+                onClick={() => downloadCashFlowPDF(filteredTransactions, bankAccounts, getPeriodLabel(), transactionCategories)}
+                className="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-3.5 py-2 rounded-xl transition-colors text-xs shadow-md cursor-pointer"
+                title="Download PDF Laporan Arus Kas"
               >
-                <Printer className="w-4 h-4" />
+                <Printer className="w-4 h-4 text-white" />
                 <span>Cetak PDF Arus Kas (+Catatan)</span>
               </button>
             </div>
@@ -2472,11 +2490,14 @@ export const FinanceModule: React.FC = () => {
               </button>
               <button
                 type="button"
-                onClick={() => window.print()}
-                className="px-5 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs rounded-xl shadow-md inline-flex items-center gap-1.5"
+                onClick={() => {
+                  downloadCashFlowPDF(filteredTransactions, bankAccounts, getPeriodLabel(), transactionCategories);
+                  setIsPrintModalOpen(false);
+                }}
+                className="px-5 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs rounded-xl shadow-md inline-flex items-center gap-1.5 cursor-pointer"
               >
-                <Printer className="w-4 h-4" />
-                <span>Cetak / Simpan Sebagai PDF</span>
+                <Printer className="w-4 h-4 text-slate-950" />
+                <span>Cetak / Download PDF Resmi</span>
               </button>
             </div>
           </div>

@@ -8,7 +8,8 @@ import {
   updateDoc, 
   deleteDoc, 
   getDocs, 
-  writeBatch 
+  writeBatch,
+  deleteField 
 } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { 
@@ -154,6 +155,8 @@ interface ERPContextType {
 
   // Inventory
   addInventoryMovement: (materialName: string, category: string, unit: string, type: 'IN' | 'OUT', qty: number, unitPrice: number, projectId?: string, projectName?: string, notes?: string) => void;
+  updateInventoryItem: (id: string, updates: Partial<InventoryItem>) => Promise<void>;
+  deleteInventoryItem: (id: string) => Promise<void>;
 
   // Finance
   addFinanceTransaction: (tx: Omit<FinanceTransaction, 'id'>) => void;
@@ -1114,6 +1117,38 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
+  const updateInventoryItem = async (id: string, updates: Partial<InventoryItem>) => {
+    setInventory(prev => prev.map(item => {
+      if (item.id !== id) return item;
+      const updated = { ...item, ...updates };
+      if (updates.currentStock !== undefined || updates.avgUnitPrice !== undefined) {
+        updated.totalStockValue = Math.round(updated.currentStock * updated.avgUnitPrice);
+      }
+      return updated;
+    }));
+    try {
+      const payload: any = sanitizeForFirestore(updates);
+      if (updates.currentStock !== undefined || updates.avgUnitPrice !== undefined) {
+        const item = inventory.find(i => i.id === id);
+        const stock = updates.currentStock !== undefined ? updates.currentStock : (item?.currentStock || 0);
+        const price = updates.avgUnitPrice !== undefined ? updates.avgUnitPrice : (item?.avgUnitPrice || 0);
+        payload.totalStockValue = Math.round(stock * price);
+      }
+      await updateDoc(doc(db, 'inventory', id), payload);
+    } catch (e) {
+      console.error('Error updating inventory item in Firestore:', e);
+    }
+  };
+
+  const deleteInventoryItem = async (id: string) => {
+    setInventory(prev => prev.filter(item => item.id !== id));
+    try {
+      await deleteDoc(doc(db, 'inventory', id));
+    } catch (e) {
+      console.error('Error deleting inventory item from Firestore:', e);
+    }
+  };
+
   // Finance
   const addFinanceTransaction = (tx: Omit<FinanceTransaction, 'id'>) => {
     const id = 'tx-' + Date.now();
@@ -1123,9 +1158,22 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const updateFinanceTransaction = async (id: string, updates: Partial<FinanceTransaction>) => {
-    setFinanceTransactions(prev => prev.map(t => t.id === id ? { ...t, ...updates } : t));
+    setFinanceTransactions(prev => prev.map(t => {
+      if (t.id !== id) return t;
+      const updated = { ...t, ...updates };
+      if (updates.projectId === '' || updates.projectId === undefined) {
+        delete updated.projectId;
+        delete updated.projectName;
+      }
+      return updated;
+    }));
     try {
-      await updateDoc(doc(db, 'financeTransactions', id), sanitizeForFirestore(updates));
+      const payload: any = sanitizeForFirestore(updates);
+      if (updates.projectId === '' || updates.projectId === undefined) {
+        payload.projectId = deleteField();
+        payload.projectName = deleteField();
+      }
+      await updateDoc(doc(db, 'financeTransactions', id), payload);
     } catch (e) {
       console.error('Error updating finance transaction in Firestore:', e);
     }
@@ -1606,6 +1654,8 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         fulfillBOMFromStock,
 
         addInventoryMovement,
+        updateInventoryItem,
+        deleteInventoryItem,
 
         addFinanceTransaction,
         updateFinanceTransaction,

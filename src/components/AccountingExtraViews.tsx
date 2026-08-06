@@ -36,6 +36,7 @@ import {
   Search,
   PieChart
 } from 'lucide-react';
+import { downloadCategoryEvaluationPDF, downloadNeracaPDF } from '../utils/financePdf';
 
 interface NeracaViewProps {
   bankAccounts: BankAccount[];
@@ -129,6 +130,14 @@ export const NeracaView: React.FC<NeracaViewProps> = ({
             >
               <Wrench className="w-4 h-4 text-amber-300" />
               <span>+ Catat Mesin Baru</span>
+            </button>
+            <button
+              onClick={() => downloadNeracaPDF(bankAccounts, fixedAssets, debts, projects, spks, inventory)}
+              className="px-4 py-2.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs rounded-xl shadow-lg flex items-center gap-2 transition-all cursor-pointer"
+              title="Download PDF Laporan Posisi Keuangan & Neraca"
+            >
+              <Printer className="w-4 h-4 text-slate-950" />
+              <span>Cetak PDF Neraca</span>
             </button>
           </div>
         </div>
@@ -1214,10 +1223,11 @@ export const LaporanEvaluasiKategoriView: React.FC<LaporanEvaluasiKategoriViewPr
           </div>
 
           <button
-            onClick={() => window.print()}
-            className="inline-flex items-center gap-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold px-4 py-2 rounded-xl transition-all text-xs shadow-lg"
+            onClick={() => downloadCategoryEvaluationPDF(financeTransactions, transactionCategories, periodLabel)}
+            className="inline-flex items-center gap-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold px-4 py-2 rounded-xl transition-all text-xs shadow-lg cursor-pointer"
+            title="Download PDF Laporan Evaluasi Bulanan Kategori"
           >
-            <Printer className="w-4 h-4" />
+            <Printer className="w-4 h-4 text-slate-950" />
             <span>Cetak PDF Evaluasi</span>
           </button>
         </div>

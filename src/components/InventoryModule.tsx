@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useERP } from '../context/ERPContext';
+import { InventoryItem } from '../types';
 import { 
   Boxes, 
   Plus, 
@@ -9,16 +10,28 @@ import {
   Layers,
   X,
   Briefcase,
-  AlertCircle
+  AlertCircle,
+  Edit3,
+  Trash2,
+  Save
 } from 'lucide-react';
 
 export const InventoryModule: React.FC = () => {
-  const { inventory, projects, addInventoryMovement } = useERP();
+  const { inventory, projects, addInventoryMovement, updateInventoryItem, deleteInventoryItem } = useERP();
 
   const [selectedMaterial, setSelectedMaterial] = useState<string | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
 
-  // Form State
+  // Edit Inventory State
+  const [editingItem, setEditingItem] = useState<InventoryItem | null>(null);
+  const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const [editName, setEditName] = useState('');
+  const [editCategory, setEditCategory] = useState('Kain');
+  const [editUnit, setEditUnit] = useState('Meter');
+  const [editStock, setEditStock] = useState<number>(0);
+  const [editPrice, setEditPrice] = useState<number>(0);
+
+  // Form State for New Movement
   const [materialName, setMaterialName] = useState('');
   const [category, setCategory] = useState('Kain');
   const [unit, setUnit] = useState('Meter');
@@ -29,6 +42,38 @@ export const InventoryModule: React.FC = () => {
   const [notes, setNotes] = useState('');
 
   const activeItem = selectedMaterial ? inventory.find(i => i.id === selectedMaterial) : null;
+
+  const handleStartEdit = (inv: InventoryItem) => {
+    setEditingItem(inv);
+    setEditName(inv.materialName);
+    setEditCategory(inv.category);
+    setEditUnit(inv.unit);
+    setEditStock(inv.currentStock);
+    setEditPrice(inv.avgUnitPrice);
+    setIsEditModalOpen(true);
+  };
+
+  const handleSaveEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingItem || !editName.trim()) return;
+
+    await updateInventoryItem(editingItem.id, {
+      materialName: editName.trim(),
+      category: editCategory,
+      unit: editUnit.trim(),
+      currentStock: editStock,
+      avgUnitPrice: editPrice,
+    });
+
+    setIsEditModalOpen(false);
+    setEditingItem(null);
+  };
+
+  const handleDeleteInventory = async (inv: InventoryItem) => {
+    if (window.confirm(`Apakah Anda yakin ingin menghapus material "${inv.materialName}" dari inventory? Data stok & riwayat mutasi terkait akan dihapus.`)) {
+      await deleteInventoryItem(inv.id);
+    }
+  };
 
   const handleSubmitMovement = (e: React.FormEvent) => {
     e.preventDefault();
@@ -171,13 +216,30 @@ export const InventoryModule: React.FC = () => {
                       {formatIDR(inv.totalStockValue)}
                     </td>
                     <td className="px-4 py-3 text-center">
-                      <button
-                        onClick={() => setSelectedMaterial(inv.id)}
-                        className="px-3 py-1 text-xs bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-lg inline-flex items-center gap-1 transition-colors"
-                      >
-                        <History className="w-3.5 h-3.5 text-amber-400" />
-                        <span>Riwayat ({inv.history?.length || 0})</span>
-                      </button>
+                      <div className="flex items-center justify-center gap-1.5">
+                        <button
+                          onClick={() => setSelectedMaterial(inv.id)}
+                          className="px-2.5 py-1 text-xs bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-lg inline-flex items-center gap-1 transition-colors"
+                          title="Lihat Riwayat Mutasi"
+                        >
+                          <History className="w-3.5 h-3.5 text-amber-400" />
+                          <span>Riwayat ({inv.history?.length || 0})</span>
+                        </button>
+                        <button
+                          onClick={() => handleStartEdit(inv)}
+                          className="p-1.5 bg-slate-800 hover:bg-slate-700 text-blue-400 hover:text-blue-300 border border-slate-700 rounded-lg transition-colors"
+                          title="Edit Material"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          onClick={() => handleDeleteInventory(inv)}
+                          className="p-1.5 bg-slate-800 hover:bg-slate-700 text-rose-400 hover:text-rose-300 border border-slate-700 rounded-lg transition-colors"
+                          title="Hapus Material"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 );
@@ -366,6 +428,121 @@ export const InventoryModule: React.FC = () => {
                   className="px-5 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs rounded-xl shadow-md"
                 >
                   Simpan Mutasi
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Inventory Item Modal */}
+      {isEditModalOpen && editingItem && (
+        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-md shadow-2xl p-6 space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+              <div className="flex items-center gap-2">
+                <div className="p-2 bg-blue-500/10 text-blue-400 border border-blue-500/30 rounded-xl">
+                  <Edit3 className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="font-bold text-white text-base">Edit Material Inventory</h3>
+                  <p className="text-xs text-slate-400">Ubah informasi stok atau harga rata-rata</p>
+                </div>
+              </div>
+              <button onClick={() => setIsEditModalOpen(false)} className="text-slate-400 hover:text-white">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveEdit} className="space-y-3.5 text-xs">
+              <div>
+                <label className="block text-slate-400 mb-1 font-semibold">Nama Material *</label>
+                <input
+                  type="text"
+                  required
+                  value={editName}
+                  onChange={(e) => setEditName(e.target.value)}
+                  className="w-full bg-slate-950 border border-slate-700 text-white rounded-lg px-3 py-2 text-xs focus:outline-none focus:border-blue-500 font-bold"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-slate-400 mb-1 font-semibold">Kategori *</label>
+                  <select
+                    value={editCategory}
+                    onChange={(e) => setEditCategory(e.target.value)}
+                    className="w-full bg-slate-950 border border-slate-700 text-white rounded-lg px-3 py-2 text-xs focus:outline-none focus:border-blue-500"
+                  >
+                    <option value="Kain">Kain</option>
+                    <option value="Benang">Benang</option>
+                    <option value="Polybag">Polybag</option>
+                    <option value="Label">Label</option>
+                    <option value="Hangtag">Hangtag</option>
+                    <option value="Aksesoris">Aksesoris</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-slate-400 mb-1 font-semibold">Satuan *</label>
+                  <input
+                    type="text"
+                    required
+                    value={editUnit}
+                    onChange={(e) => setEditUnit(e.target.value)}
+                    className="w-full bg-slate-950 border border-slate-700 text-white rounded-lg px-3 py-2 text-xs focus:outline-none focus:border-blue-500"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-slate-400 mb-1 font-semibold">Stok Sisa Saat Ini *</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    required
+                    value={editStock}
+                    onChange={(e) => setEditStock(Number(e.target.value))}
+                    className="w-full bg-slate-950 border border-slate-700 text-amber-400 font-bold rounded-lg px-3 py-2 text-xs focus:outline-none focus:border-blue-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-slate-400 mb-1 font-semibold">Harga Rata-Rata (Rp) *</label>
+                  <input
+                    type="number"
+                    min="0"
+                    required
+                    value={editPrice}
+                    onChange={(e) => setEditPrice(Number(e.target.value))}
+                    className="w-full bg-slate-950 border border-slate-700 text-emerald-400 font-bold rounded-lg px-3 py-2 text-xs focus:outline-none focus:border-blue-500"
+                  />
+                </div>
+              </div>
+
+              <div className="p-3 bg-slate-950 rounded-xl border border-slate-800 text-slate-300 space-y-1">
+                <div className="flex justify-between text-xs">
+                  <span className="text-slate-400">Nilai Aset Sisa Stok Terhitung:</span>
+                  <span className="font-bold text-emerald-400">{formatIDR(Math.round(editStock * editPrice))}</span>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setIsEditModalOpen(false)}
+                  className="px-4 py-2 border border-slate-700 text-slate-300 hover:bg-slate-800 rounded-xl font-semibold"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-xl shadow-md inline-flex items-center gap-1.5"
+                >
+                  <Save className="w-4 h-4" />
+                  <span>Simpan Perubahan</span>
                 </button>
               </div>
             </form>

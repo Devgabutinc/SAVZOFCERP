@@ -27,7 +27,8 @@ import {
   ZoomIn,
   Camera,
   ExternalLink,
-  Check
+  Check,
+  Printer
 } from 'lucide-react';
 import { ProjectClosingModal } from './ProjectClosingModal';
 import { MasterWorkflowModal } from './MasterWorkflowModal';
@@ -37,6 +38,7 @@ import { AutoNotificationPortalModal } from './AutoNotificationPortalModal';
 import { FonnteSettingsModal } from './FonnteSettingsModal';
 import { sendClientProgressWA, getFonnteSettings } from '../utils/fonnte';
 import { compressBase64Image } from '../utils/imageCompressor';
+import { downloadMasterSchedulePDF } from '../utils/masterSchedulePdf';
 import { Bot } from 'lucide-react';
 
 export const ProductionKanban: React.FC = () => {
@@ -919,6 +921,20 @@ export const ProductionKanban: React.FC = () => {
                 Target waktu pengerjaan rinci untuk tiap tahap proses (Belanja Bahan, Potong, Bordir/Sablon, Jahit, QC, Delivery).
               </p>
             </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                const selectedVendorObj = vendors.find(v => v.id === adminVendorFilter);
+                const filterLabel = adminVendorFilter !== 'all' ? selectedVendorObj?.name : 'Semua Vendor';
+                downloadMasterSchedulePDF(visibleProjects, kanbanStages, vendors, filterLabel);
+              }}
+              className="inline-flex items-center gap-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold px-4 py-2 rounded-xl transition-all text-xs shadow-md shrink-0 cursor-pointer"
+              title="Download PDF Matriks Master Schedule Produksi & Sub-Deadline"
+            >
+              <Printer className="w-4 h-4 text-slate-950" />
+              <span>Cetak PDF Master Schedule</span>
+            </button>
           </div>
 
           <div className="overflow-x-auto">
