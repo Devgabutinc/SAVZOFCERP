@@ -79,6 +79,7 @@ export const FinanceModule: React.FC = () => {
     addDebt,
     recordDebtPayment,
     deleteDebt,
+    recordSPKPayment,
     getAccountBalance
   } = useERP();
 
@@ -1265,6 +1266,8 @@ export const FinanceModule: React.FC = () => {
       {activeTab === 'hutang-piutang' && (
         <HutangPiutangView
           debts={debts.filter(d => isDateInPeriod(d.createdAt))}
+          projects={projects}
+          spks={spks}
           bankAccounts={bankAccounts}
           formatIDR={formatIDR}
           openQuickOwnerLoanModal={openQuickOwnerLoanModal}
@@ -1275,6 +1278,9 @@ export const FinanceModule: React.FC = () => {
             setIsDebtPayModalOpen(true);
           }}
           onDeleteDebt={deleteDebt}
+          recordDPPayment={recordDPPayment}
+          recordFinalPayment={recordFinalPayment}
+          recordSPKPayment={recordSPKPayment}
         />
       )}
 

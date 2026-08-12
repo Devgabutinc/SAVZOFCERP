@@ -34,7 +34,10 @@ import {
   Printer,
   ChevronRight,
   Search,
-  PieChart
+  PieChart,
+  Users,
+  AlertCircle,
+  Clock
 } from 'lucide-react';
 import { downloadCategoryEvaluationPDF, downloadNeracaPDF } from '../utils/financePdf';
 
@@ -374,171 +377,880 @@ export const NeracaView: React.FC<NeracaViewProps> = ({
 };
 
 // ==========================================
-// 2. HUTANG & PIUTANG VIEW
+// 2. HUTANG & PIUTANG VIEW (ENHANCED UNPAID ACCUMULATION)
 // ==========================================
 interface HutangPiutangViewProps {
   debts: DebtItem[];
+  projects?: Project[];
+  spks?: SPK[];
   bankAccounts: BankAccount[];
   formatIDR: (val: number) => void | string;
   openQuickOwnerLoanModal: () => void;
   openDebtModal: () => void;
   onOpenPayDebt: (debt: DebtItem) => void;
   onDeleteDebt: (id: string) => void;
+  recordDPPayment?: (projectId: string, amount: number, account: any, date: string, notes?: string) => void;
+  recordFinalPayment?: (projectId: string, amount: number, account: any, date: string, notes?: string) => void;
+  recordSPKPayment?: (spkId: string, amount: number, account: any, date: string, notes?: string) => void;
 }
 
 export const HutangPiutangView: React.FC<HutangPiutangViewProps> = ({
   debts,
+  projects = [],
+  spks = [],
   bankAccounts,
   formatIDR,
   openQuickOwnerLoanModal,
   openDebtModal,
   onOpenPayDebt,
-  onDeleteDebt
+  onDeleteDebt,
+  recordDPPayment,
+  recordFinalPayment,
+  recordSPKPayment
 }) => {
+  const [subTab, setSubTab] = useState<'all' | 'customer' | 'vendor' | 'debts'>('all');
+  const [searchQuery, setSearchQuery] = useState('');
+
+  // Modals for Customer & Vendor Payments
+  const [isCustModalOpen, setIsCustModalOpen] = useState(false);
+  const [selectedCustProject, setSelectedCustProject] = useState<Project | null>(null);
+  const [custPayType, setCustPayType] = useState<'DP' | 'PELUNASAN'>('DP');
+  const [custPayAmount, setCustPayAmount] = useState<number>(0);
+  const [custPayAccount, setCustPayAccount] = useState<string>(bankAccounts[0]?.name || 'Bank BCA Utama');
+  const [custPayDate, setCustPayDate] = useState<string>(new Date().toISOString().split('T')[0]);
+  const [custPayNotes, setCustPayNotes] = useState<string>('');
+
+  const [isSPKModalOpen, setIsSPKModalOpen] = useState(false);
+  const [selectedSPK, setSelectedSPK] = useState<SPK | null>(null);
+  const [spkPayAmount, setSPKPayAmount] = useState<number>(0);
+  const [spkPayAccount, setSPKPayAccount] = useState<string>(bankAccounts[0]?.name || 'Bank BCA Utama');
+  const [spkPayDate, setSPKPayDate] = useState<string>(new Date().toISOString().split('T')[0]);
+  const [spkPayNotes, setSPKPayNotes] = useState<string>('');
+
+  // 1. Calculate Customer Receivables (Unpaid Sales Orders)
+  const allUnpaidProjects = projects.filter(p => {
+    if (p.status === 'Cancelled') return false;
+    const selling = p.totalSellingPrice || 0;
+    const paid = (p.paidDP || 0) + (p.paidFinal || 0);
+    return selling > paid;
+  });
+
+  const filteredUnpaidProjects = allUnpaidProjects.filter(p => {
+    if (!searchQuery.trim()) return true;
+    const q = searchQuery.toLowerCase();
+    return (
+      (p.customerName || '').toLowerCase().includes(q) ||
+      (p.projectName || '').toLowerCase().includes(q) ||
+      (p.salesOrderNo || '').toLowerCase().includes(q)
+    );
+  });
+
+  const totalPiutangCustomer = allUnpaidProjects.reduce((sum, p) => {
+    const selling = p.totalSellingPrice || 0;
+    const paid = (p.paidDP || 0) + (p.paidFinal || 0);
+    return sum + Math.max(0, selling - paid);
+  }, 0);
+
+  // 2. Calculate Vendor Liabilities (Unpaid SPKs)
+  const allUnpaidSPKs = spks.filter(s => {
+    if (s.status === 'Cancelled') return false;
+    const budget = s.totalBudget || 0;
+    const paid = s.paidAmount || 0;
+    return budget > paid;
+  });
+
+  const filteredUnpaidSPKs = allUnpaidSPKs.filter(s => {
+    if (!searchQuery.trim()) return true;
+    const q = searchQuery.toLowerCase();
+    return (
+      (s.vendorName || '').toLowerCase().includes(q) ||
+      (s.spkNo || '').toLowerCase().includes(q) ||
+      (s.projectName || '').toLowerCase().includes(q)
+    );
+  });
+
+  const totalHutangVendor = allUnpaidSPKs.reduce((sum, s) => {
+    const budget = s.totalBudget || 0;
+    const paid = s.paidAmount || 0;
+    return sum + Math.max(0, budget - paid);
+  }, 0);
+
+  // 3. Manual Debt Items (Owner Loans, Suppliers)
   const ownerLoans = debts.filter(d => d.type === 'HUTANG_PEMILIK');
+  const totalOwnerLoans = ownerLoans
+    .filter(d => d.status === 'Belum Lunas')
+    .reduce((s, d) => s + d.remainingAmount, 0);
+
   const supplierDebts = debts.filter(d => d.type === 'HUTANG_SUPPLIER' || d.type === 'HUTANG_BANK');
-  const customerReceivables = debts.filter(d => d.type === 'PIUTANG_CUSTOMER' || d.type === 'PIUTANG_LAINNYA');
+  const totalSupplierDebts = supplierDebts
+    .filter(d => d.status === 'Belum Lunas')
+    .reduce((s, d) => s + d.remainingAmount, 0);
+
+  const customerManualDebts = debts.filter(d => d.type === 'PIUTANG_CUSTOMER' || d.type === 'PIUTANG_LAINNYA');
+  const totalCustomerManualDebts = customerManualDebts
+    .filter(d => d.status === 'Belum Lunas')
+    .reduce((s, d) => s + d.remainingAmount, 0);
+
+  // Total Net Receivables vs Liabilities
+  const totalAllReceivables = totalPiutangCustomer + totalCustomerManualDebts;
+  const totalAllLiabilities = totalHutangVendor + totalOwnerLoans + totalSupplierDebts;
+
+  // Handlers for Customer Pay
+  const handleOpenCustPay = (proj: Project, type: 'DP' | 'PELUNASAN') => {
+    setSelectedCustProject(proj);
+    setCustPayType(type);
+    const selling = proj.totalSellingPrice || 0;
+    const paid = (proj.paidDP || 0) + (proj.paidFinal || 0);
+    const remaining = Math.max(0, selling - paid);
+    
+    if (type === 'DP') {
+      setCustPayAmount(proj.paidDP === 0 ? Math.round(selling * 0.5) : remaining);
+      setCustPayNotes(`Pembayaran DP Order: ${proj.projectName} (${proj.customerName})`);
+    } else {
+      setCustPayAmount(remaining);
+      setCustPayNotes(`Pelunasan Tagihan Order: ${proj.projectName} (${proj.customerName})`);
+    }
+    setIsCustModalOpen(true);
+  };
+
+  const handleExecuteCustPay = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedCustProject) return;
+
+    if (custPayType === 'DP' && recordDPPayment) {
+      recordDPPayment(selectedCustProject.id, custPayAmount, custPayAccount, custPayDate, custPayNotes);
+    } else if (custPayType === 'PELUNASAN' && recordFinalPayment) {
+      recordFinalPayment(selectedCustProject.id, custPayAmount, custPayAccount, custPayDate, custPayNotes);
+    }
+    setIsCustModalOpen(false);
+  };
+
+  // Handlers for SPK Pay
+  const handleOpenSPKPay = (spk: SPK) => {
+    setSelectedSPK(spk);
+    const budget = spk.totalBudget || 0;
+    const paid = spk.paidAmount || 0;
+    const remaining = Math.max(0, budget - paid);
+    setSPKPayAmount(remaining);
+    setSPKPayNotes(`Bayar Ongkos Vendor SPK ${spk.spkNo} (${spk.vendorName})`);
+    setIsSPKModalOpen(true);
+  };
+
+  const handleExecuteSPKPay = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedSPK || !recordSPKPayment) return;
+
+    recordSPKPayment(selectedSPK.id, spkPayAmount, spkPayAccount, spkPayDate, spkPayNotes);
+    setIsSPKModalOpen(false);
+  };
 
   return (
     <div className="space-y-6">
-      {/* Top Banner */}
-      <div className="bg-slate-900 p-6 rounded-2xl border border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-4">
+      {/* Top Executive Header Banner */}
+      <div className="bg-slate-900 p-6 rounded-2xl border border-slate-800 shadow-xl flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h2 className="text-lg font-bold text-white flex items-center gap-2">
-            <HandCoins className="w-5 h-5 text-indigo-400" />
-            Buku Hutang, Piutang & Pinjaman Pemilik (Owner Loan)
+          <span className="text-xs font-mono font-bold text-amber-400 uppercase tracking-widest block mb-1">
+            AKUMULASI HUTANG & PIUTANG • SAVZ ERP
+          </span>
+          <h2 className="text-xl sm:text-2xl font-black text-white tracking-tight flex items-center gap-2">
+            <HandCoins className="w-6 h-6 text-indigo-400" />
+            Monitoring Tagihan Customer & Pengeluaran Terutang
           </h2>
-          <p className="text-xs text-slate-400 mt-1">
-            Pencatatan pinjaman modal pemilik (seperti 10jt untuk angkut & mesin bordir), hutang supplier material, dan piutang.
+          <p className="text-xs text-slate-400 mt-1 max-w-2xl">
+            Rincian transparan siapa saja customer yang belum lunas (sisa berapa), pengeluaran vendor SPK yang belum dibayar, serta pinjaman pemilik & supplier.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <button
             onClick={openQuickOwnerLoanModal}
-            className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs rounded-xl shadow-md border border-indigo-400/30 flex items-center gap-1.5"
+            className="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs rounded-xl shadow-md border border-indigo-400/30 flex items-center gap-1.5 transition-all"
           >
             <Coins className="w-4 h-4 text-amber-300" />
-            <span>+ Catat Hutang / Piutang</span>
+            <span>+ Catat Pinjaman Pemilik</span>
           </button>
           <button
             onClick={openDebtModal}
-            className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-bold text-xs rounded-xl flex items-center gap-1.5"
+            className="px-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-bold text-xs rounded-xl flex items-center gap-1.5 transition-all"
           >
             <Plus className="w-4 h-4 text-amber-400" />
-            <span>Catat Hutang / Piutang Lainnya</span>
+            <span>Catat Hutang / Piutang Manual</span>
           </button>
         </div>
       </div>
 
-      {/* Debt Cards Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="bg-slate-900 p-4 rounded-2xl border border-indigo-500/30 bg-indigo-500/5">
-          <span className="text-[10px] font-mono text-indigo-300 uppercase block font-bold">Pinjaman Pemilik (Owner Loan)</span>
-          <div className="text-xl font-black text-indigo-400 mt-1">
-            {formatIDR(ownerLoans.filter(d => d.status === 'Belum Lunas').reduce((s, d) => s + d.remainingAmount, 0))}
+      {/* 4 Primary Summary Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <button
+          onClick={() => setSubTab('customer')}
+          className={`p-4 rounded-2xl border text-left transition-all cursor-pointer ${
+            subTab === 'customer'
+              ? 'bg-blue-500/10 border-blue-500 ring-2 ring-blue-500/30'
+              : 'bg-slate-900 border-slate-800 hover:border-slate-700'
+          }`}
+        >
+          <div className="flex items-center justify-between">
+            <span className="text-[10px] font-mono text-blue-400 uppercase font-bold">1. Piutang Customer (Unpaid Order)</span>
+            <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-blue-500/20 text-blue-300">
+              {allUnpaidProjects.length} Project
+            </span>
           </div>
-          <span className="text-[10px] text-slate-400 mt-1 block">{ownerLoans.length} Catatan Suntikan Modal</span>
+          <div className="text-2xl font-black text-blue-400 mt-2">{formatIDR(totalPiutangCustomer)}</div>
+          <p className="text-[11px] text-slate-400 mt-1">Sisa tagihan belum lunas dari order berjalan</p>
+        </button>
+
+        <button
+          onClick={() => setSubTab('vendor')}
+          className={`p-4 rounded-2xl border text-left transition-all cursor-pointer ${
+            subTab === 'vendor'
+              ? 'bg-rose-500/10 border-rose-500 ring-2 ring-rose-500/30'
+              : 'bg-slate-900 border-slate-800 hover:border-slate-700'
+          }`}
+        >
+          <div className="flex items-center justify-between">
+            <span className="text-[10px] font-mono text-rose-400 uppercase font-bold">2. Hutang Vendor SPK (CMT/Sablon)</span>
+            <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-rose-500/20 text-rose-300">
+              {allUnpaidSPKs.length} SPK
+            </span>
+          </div>
+          <div className="text-2xl font-black text-rose-400 mt-2">{formatIDR(totalHutangVendor)}</div>
+          <p className="text-[11px] text-slate-400 mt-1">Sisa ongkos kerja vendor belum terbayar</p>
+        </button>
+
+        <button
+          onClick={() => setSubTab('debts')}
+          className={`p-4 rounded-2xl border text-left transition-all cursor-pointer ${
+            subTab === 'debts'
+              ? 'bg-indigo-500/10 border-indigo-500 ring-2 ring-indigo-500/30'
+              : 'bg-slate-900 border-slate-800 hover:border-slate-700'
+          }`}
+        >
+          <div className="flex items-center justify-between">
+            <span className="text-[10px] font-mono text-indigo-300 uppercase font-bold">3. Pinjaman Pemilik (Owner Loan)</span>
+            <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-indigo-500/20 text-indigo-300">
+              {ownerLoans.filter(d => d.status === 'Belum Lunas').length} Record
+            </span>
+          </div>
+          <div className="text-2xl font-black text-indigo-400 mt-2">{formatIDR(totalOwnerLoans)}</div>
+          <p className="text-[11px] text-slate-400 mt-1">Suntikan modal segar disektor pemilik</p>
+        </button>
+
+        <button
+          onClick={() => setSubTab('debts')}
+          className={`p-4 rounded-2xl border text-left transition-all cursor-pointer ${
+            subTab === 'debts'
+              ? 'bg-amber-500/10 border-amber-500 ring-2 ring-amber-500/30'
+              : 'bg-slate-900 border-slate-800 hover:border-slate-700'
+          }`}
+        >
+          <div className="flex items-center justify-between">
+            <span className="text-[10px] font-mono text-amber-400 uppercase font-bold">4. Hutang Supplier & Bank</span>
+            <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/20 text-amber-300">
+              {supplierDebts.filter(d => d.status === 'Belum Lunas').length} Item
+            </span>
+          </div>
+          <div className="text-2xl font-black text-amber-400 mt-2">{formatIDR(totalSupplierDebts)}</div>
+          <p className="text-[11px] text-slate-400 mt-1">Tagihan kain, aksesoris & kredit usaha</p>
+        </button>
+      </div>
+
+      {/* Control Bar: Sub-Tabs & Search Filter */}
+      <div className="bg-slate-900 p-4 rounded-2xl border border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        {/* Navigation Tabs */}
+        <div className="flex flex-wrap items-center gap-1.5 bg-slate-950 p-1 rounded-xl border border-slate-800 text-xs">
+          <button
+            onClick={() => setSubTab('all')}
+            className={`px-3.5 py-1.5 rounded-lg font-bold transition-all cursor-pointer ${
+              subTab === 'all'
+                ? 'bg-amber-500 text-slate-950 shadow-md'
+                : 'text-slate-400 hover:text-white'
+            }`}
+          >
+            Semua Unpaid ({allUnpaidProjects.length + allUnpaidSPKs.length + ownerLoans.filter(d=>d.status==='Belum Lunas').length})
+          </button>
+          <button
+            onClick={() => setSubTab('customer')}
+            className={`px-3.5 py-1.5 rounded-lg font-bold transition-all cursor-pointer ${
+              subTab === 'customer'
+                ? 'bg-blue-500 text-white shadow-md'
+                : 'text-slate-400 hover:text-white'
+            }`}
+          >
+            Piutang Customer ({allUnpaidProjects.length})
+          </button>
+          <button
+            onClick={() => setSubTab('vendor')}
+            className={`px-3.5 py-1.5 rounded-lg font-bold transition-all cursor-pointer ${
+              subTab === 'vendor'
+                ? 'bg-rose-600 text-white shadow-md'
+                : 'text-slate-400 hover:text-white'
+            }`}
+          >
+            Hutang Vendor SPK ({allUnpaidSPKs.length})
+          </button>
+          <button
+            onClick={() => setSubTab('debts')}
+            className={`px-3.5 py-1.5 rounded-lg font-bold transition-all cursor-pointer ${
+              subTab === 'debts'
+                ? 'bg-indigo-600 text-white shadow-md'
+                : 'text-slate-400 hover:text-white'
+            }`}
+          >
+            Modal Pemilik & Supplier ({debts.length})
+          </button>
         </div>
 
-        <div className="bg-slate-900 p-4 rounded-2xl border border-slate-800">
-          <span className="text-[10px] font-mono text-rose-400 uppercase block font-bold">Hutang Supplier & Bank</span>
-          <div className="text-xl font-black text-rose-400 mt-1">
-            {formatIDR(supplierDebts.filter(d => d.status === 'Belum Lunas').reduce((s, d) => s + d.remainingAmount, 0))}
-          </div>
-          <span className="text-[10px] text-slate-400 mt-1 block">{supplierDebts.length} Catatan Hutang Usaha</span>
-        </div>
-
-        <div className="bg-slate-900 p-4 rounded-2xl border border-slate-800">
-          <span className="text-[10px] font-mono text-emerald-400 uppercase block font-bold">Piutang Customer & Lainnya</span>
-          <div className="text-xl font-black text-emerald-400 mt-1">
-            {formatIDR(customerReceivables.filter(d => d.status === 'Belum Lunas').reduce((s, d) => s + d.remainingAmount, 0))}
-          </div>
-          <span className="text-[10px] text-slate-400 mt-1 block">{customerReceivables.length} Catatan Tagihan Outgoing</span>
+        {/* Live Search Input */}
+        <div className="relative min-w-[240px]">
+          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+          <input
+            type="text"
+            placeholder="Cari Customer, Vendor, No SO/SPK..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="w-full bg-slate-950 border border-slate-800 text-white text-xs rounded-xl pl-9 pr-3 py-2 focus:outline-none focus:border-amber-500"
+          />
         </div>
       </div>
 
-      {/* Debt Table */}
-      <div className="bg-slate-900 rounded-2xl border border-slate-800 overflow-hidden shadow-sm">
-        <div className="p-4 border-b border-slate-800 flex items-center justify-between">
-          <h3 className="font-bold text-white text-sm flex items-center gap-2">
-            <HandCoins className="w-4 h-4 text-amber-400" />
-            Daftar Rincian Hutang, Piutang & Pinjaman Pemilik ({debts.length})
-          </h3>
-        </div>
-
-        {debts.length === 0 ? (
-          <div className="text-center py-10 text-slate-500 text-xs">
-            Belum ada catatan hutang/piutang. Klik "+ Catat Hutang / Piutang" untuk mencatat hutang atau piutang baru.
+      {/* ==========================================
+          SECTION A: PIUTANG CUSTOMER (UNPAID ORDERS)
+         ========================================== */}
+      {(subTab === 'all' || subTab === 'customer') && (
+        <div className="bg-slate-900 rounded-2xl border border-slate-800 overflow-hidden shadow-sm space-y-0">
+          <div className="p-4 border-b border-slate-800 flex items-center justify-between bg-slate-900/80">
+            <div>
+              <h3 className="font-bold text-white text-sm flex items-center gap-2">
+                <Users className="w-4 h-4 text-blue-400" />
+                <span>Daftar Customer Belum Lunas (Piutang Order)</span>
+                <span className="text-xs font-mono text-blue-400 bg-blue-500/10 px-2 py-0.5 rounded-full border border-blue-500/20">
+                  {filteredUnpaidProjects.length} Customer / SO
+                </span>
+              </h3>
+              <p className="text-[11px] text-slate-400 mt-0.5">
+                Rincian nilai order, DP yang diterima, kurang bayar berapa, dan sisa pelunasan.
+              </p>
+            </div>
+            <div className="text-right">
+              <span className="text-[10px] text-slate-400 uppercase font-mono">Total Sisa Piutang:</span>
+              <div className="text-lg font-black text-blue-400">{formatIDR(totalPiutangCustomer)}</div>
+            </div>
           </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-xs text-left">
-              <thead className="bg-slate-950 text-slate-400 font-mono uppercase text-[10px] border-b border-slate-800">
-                <tr>
-                  <th className="p-3">Judul & Pihak Terkait</th>
-                  <th className="p-3">Kategori Tipe</th>
-                  <th className="p-3">Awal (Pencairan)</th>
-                  <th className="p-3">Terbayar</th>
-                  <th className="p-3">Sisa Kewajiban</th>
-                  <th className="p-3">Status</th>
-                  <th className="p-3 text-right">Aksi</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-800 text-slate-300">
-                {debts.map(d => {
-                  const isOwner = d.type === 'HUTANG_PEMILIK';
-                  const isPiutang = d.type.startsWith('PIUTANG');
-                  return (
-                    <tr key={d.id} className="hover:bg-slate-800/50">
-                      <td className="p-3">
-                        <div className="font-bold text-white">{d.title}</div>
-                        <div className="text-[10px] text-slate-400">{d.counterparty} {d.notes ? `• ${d.notes}` : ''}</div>
-                      </td>
-                      <td className="p-3">
-                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                          isOwner ? 'bg-indigo-500/10 text-indigo-400 border border-indigo-500/20' :
-                          isPiutang ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20' :
-                          'bg-rose-500/10 text-rose-400 border border-rose-500/20'
-                        }`}>
-                          {d.type.replace('_', ' ')}
-                        </span>
-                      </td>
-                      <td className="p-3 font-mono">{formatIDR(d.initialAmount)}</td>
-                      <td className="p-3 font-mono text-emerald-400">{formatIDR(d.paidAmount)}</td>
-                      <td className="p-3 font-mono font-bold text-amber-400">{formatIDR(d.remainingAmount)}</td>
-                      <td className="p-3">
-                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                          d.status === 'Lunas' ? 'bg-emerald-500/20 text-emerald-400' : 'bg-amber-500/20 text-amber-400'
-                        }`}>
-                          {d.status}
-                        </span>
-                      </td>
-                      <td className="p-3 text-right space-x-2">
-                        {d.status !== 'Lunas' && (
+
+          {filteredUnpaidProjects.length === 0 ? (
+            <div className="text-center py-8 text-slate-500 text-xs">
+              {searchQuery ? 'Tidak ada data customer yang cocok dengan pencarian.' : 'Semua customer telah lunas! Tidak ada sisa piutang order.'}
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs text-left">
+                <thead className="bg-slate-950 text-slate-400 font-mono uppercase text-[10px] border-b border-slate-800">
+                  <tr>
+                    <th className="p-3">Customer & Order</th>
+                    <th className="p-3">Total Harga Order</th>
+                    <th className="p-3">Sudah Dibayar (DP/Final)</th>
+                    <th className="p-3">Sisa Tagihan (Kurang Bayar)</th>
+                    <th className="p-3">Status Tagihan</th>
+                    <th className="p-3 text-right">Aksi Pelunasan</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-800 text-slate-300">
+                  {filteredUnpaidProjects.map(proj => {
+                    const selling = proj.totalSellingPrice || 0;
+                    const paidDP = proj.paidDP || 0;
+                    const paidFinal = proj.paidFinal || 0;
+                    const paidTotal = paidDP + paidFinal;
+                    const remaining = Math.max(0, selling - paidTotal);
+
+                    const isNoDP = paidDP === 0;
+
+                    return (
+                      <tr key={proj.id} className="hover:bg-slate-800/50 transition-colors">
+                        <td className="p-3">
+                          <div className="font-bold text-white text-sm">{proj.customerName || 'Customer Umum'}</div>
+                          <div className="text-xs text-amber-400 font-semibold">{proj.projectName}</div>
+                          <div className="text-[10px] text-slate-400 font-mono">
+                            SO: {proj.salesOrderNo || '-'} • Deadline: {proj.deadline || '-'}
+                          </div>
+                        </td>
+
+                        <td className="p-3 font-mono text-slate-200 font-bold">
+                          {formatIDR(selling)}
+                        </td>
+
+                        <td className="p-3 font-mono">
+                          <div className="text-emerald-400 font-semibold">{formatIDR(paidTotal)}</div>
+                          <div className="text-[10px] text-slate-400">
+                            DP: {formatIDR(paidDP)} | Final: {formatIDR(paidFinal)}
+                          </div>
+                        </td>
+
+                        <td className="p-3 font-mono">
+                          <div className="text-base font-black text-rose-400 bg-rose-500/10 px-2.5 py-1 rounded-lg border border-rose-500/20 inline-block">
+                            {formatIDR(remaining)}
+                          </div>
+                        </td>
+
+                        <td className="p-3">
+                          {isNoDP ? (
+                            <span className="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-rose-500/20 text-rose-300 border border-rose-500/30 flex items-center gap-1 w-fit">
+                              <AlertCircle className="w-3 h-3 text-rose-400" />
+                              <span>Belum Bayar DP</span>
+                            </span>
+                          ) : (
+                            <span className="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30 flex items-center gap-1 w-fit">
+                              <Clock className="w-3 h-3 text-amber-400" />
+                              <span>DP Terbayar (Sisa Pelunasan)</span>
+                            </span>
+                          )}
+                        </td>
+
+                        <td className="p-3 text-right space-x-2">
+                          {isNoDP && (
+                            <button
+                              onClick={() => handleOpenCustPay(proj, 'DP')}
+                              className="px-3 py-1.5 bg-amber-600 hover:bg-amber-500 text-slate-950 font-bold text-xs rounded-xl shadow-md flex items-center gap-1 inline-flex cursor-pointer"
+                            >
+                              <DollarSign className="w-3.5 h-3.5 text-slate-950" />
+                              <span>+ Terima DP</span>
+                            </button>
+                          )}
                           <button
-                            onClick={() => onOpenPayDebt(d)}
-                            className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-lg text-[11px] inline-flex items-center gap-1"
+                            onClick={() => handleOpenCustPay(proj, 'PELUNASAN')}
+                            className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs rounded-xl shadow-md flex items-center gap-1 inline-flex cursor-pointer"
                           >
-                            <DollarSign className="w-3 h-3" />
-                            <span>{isPiutang ? 'Terima Bayar' : 'Bayar'}</span>
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            <span>+ Pelunasan</span>
                           </button>
-                        )}
-                        <button
-                          onClick={() => onDeleteDebt(d.id)}
-                          className="px-2 py-1 bg-slate-800 hover:bg-rose-900/50 text-slate-400 hover:text-rose-400 rounded-lg text-[11px]"
-                        >
-                          Hapus
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ==========================================
+          SECTION B: HUTANG VENDOR & SPK (UNPAID SPKS)
+         ========================================== */}
+      {(subTab === 'all' || subTab === 'vendor') && (
+        <div className="bg-slate-900 rounded-2xl border border-slate-800 overflow-hidden shadow-sm space-y-0">
+          <div className="p-4 border-b border-slate-800 flex items-center justify-between bg-slate-900/80">
+            <div>
+              <h3 className="font-bold text-white text-sm flex items-center gap-2">
+                <Truck className="w-4 h-4 text-rose-400" />
+                <span>Daftar Hutang Vendor SPK (Ongkos CMT/Sablon Belum Bayar)</span>
+                <span className="text-xs font-mono text-rose-400 bg-rose-500/10 px-2 py-0.5 rounded-full border border-rose-500/20">
+                  {filteredUnpaidSPKs.length} SPK Vendor
+                </span>
+              </h3>
+              <p className="text-[11px] text-slate-400 mt-0.5">
+                Kewajiban pengeluaran untuk ongkos jahit, sablon, bordir pada SPK aktif yang belum dibayar lunas.
+              </p>
+            </div>
+            <div className="text-right">
+              <span className="text-[10px] text-slate-400 uppercase font-mono">Total Hutang Vendor:</span>
+              <div className="text-lg font-black text-rose-400">{formatIDR(totalHutangVendor)}</div>
+            </div>
           </div>
-        )}
-      </div>
+
+          {filteredUnpaidSPKs.length === 0 ? (
+            <div className="text-center py-8 text-slate-500 text-xs">
+              {searchQuery ? 'Tidak ada data SPK vendor yang cocok dengan pencarian.' : 'Semua SPK vendor telah lunas! Tidak ada kewajiban terutang.'}
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs text-left">
+                <thead className="bg-slate-950 text-slate-400 font-mono uppercase text-[10px] border-b border-slate-800">
+                  <tr>
+                    <th className="p-3">Vendor & Nomor SPK</th>
+                    <th className="p-3">Tipe Vendor</th>
+                    <th className="p-3">Total Budget SPK</th>
+                    <th className="p-3">Sudah Dibayar</th>
+                    <th className="p-3">Sisa Hutang Vendor</th>
+                    <th className="p-3">Status Bayar</th>
+                    <th className="p-3 text-right">Aksi Bayar Vendor</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-800 text-slate-300">
+                  {filteredUnpaidSPKs.map(spk => {
+                    const budget = spk.totalBudget || 0;
+                    const paid = spk.paidAmount || 0;
+                    const remaining = Math.max(0, budget - paid);
+
+                    return (
+                      <tr key={spk.id} className="hover:bg-slate-800/50 transition-colors">
+                        <td className="p-3">
+                          <div className="font-bold text-white text-sm">{spk.vendorName || 'Vendor CMT'}</div>
+                          <div className="text-xs text-slate-300 font-mono">
+                            SPK: <strong className="text-amber-400">{spk.spkNo}</strong>
+                          </div>
+                          <div className="text-[10px] text-slate-400 truncate max-w-[200px]">
+                            Project: {spk.projectName}
+                          </div>
+                        </td>
+
+                        <td className="p-3">
+                          <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-purple-500/10 text-purple-300 border border-purple-500/20">
+                            {spk.vendorType || 'Vendor CMT'}
+                          </span>
+                        </td>
+
+                        <td className="p-3 font-mono text-slate-200 font-bold">
+                          {formatIDR(budget)}
+                        </td>
+
+                        <td className="p-3 font-mono text-emerald-400 font-semibold">
+                          {formatIDR(paid)}
+                        </td>
+
+                        <td className="p-3 font-mono">
+                          <div className="text-base font-black text-rose-400 bg-rose-500/10 px-2.5 py-1 rounded-lg border border-rose-500/20 inline-block">
+                            {formatIDR(remaining)}
+                          </div>
+                        </td>
+
+                        <td className="p-3">
+                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                            paid > 0 ? 'bg-amber-500/20 text-amber-300' : 'bg-rose-500/20 text-rose-300'
+                          }`}>
+                            {paid > 0 ? 'Terbayar Sebagian' : 'Belum Dibayar'}
+                          </span>
+                        </td>
+
+                        <td className="p-3 text-right">
+                          <button
+                            onClick={() => handleOpenSPKPay(spk)}
+                            className="px-3 py-1.5 bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs rounded-xl shadow-md flex items-center gap-1 inline-flex cursor-pointer"
+                          >
+                            <DollarSign className="w-3.5 h-3.5" />
+                            <span>Bayar Vendor SPK</span>
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ==========================================
+          SECTION C: PINJAMAN PEMILIK & HUTANG MANUAL
+         ========================================== */}
+      {(subTab === 'all' || subTab === 'debts') && (
+        <div className="bg-slate-900 rounded-2xl border border-slate-800 overflow-hidden shadow-sm">
+          <div className="p-4 border-b border-slate-800 flex items-center justify-between bg-slate-900/80">
+            <div>
+              <h3 className="font-bold text-white text-sm flex items-center gap-2">
+                <Coins className="w-4 h-4 text-indigo-400" />
+                <span>Buku Pinjaman Pemilik, Supplier & Hutang Bank ({debts.length})</span>
+              </h3>
+              <p className="text-[11px] text-slate-400 mt-0.5">
+                Catatan manual pinjaman modal segar pemilik, hutang bahan kain supplier, dan kredit bank.
+              </p>
+            </div>
+            <button
+              onClick={openDebtModal}
+              className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs rounded-xl shadow-md flex items-center gap-1 cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>+ Catat Baru</span>
+            </button>
+          </div>
+
+          {debts.length === 0 ? (
+            <div className="text-center py-10 text-slate-500 text-xs">
+              Belum ada catatan hutang/piutang manual. Klik "+ Catat Baru" untuk menambah suntikan modal pemilik atau hutang supplier.
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs text-left">
+                <thead className="bg-slate-950 text-slate-400 font-mono uppercase text-[10px] border-b border-slate-800">
+                  <tr>
+                    <th className="p-3">Judul & Pihak Terkait</th>
+                    <th className="p-3">Kategori Tipe</th>
+                    <th className="p-3">Awal (Pencairan)</th>
+                    <th className="p-3">Terbayar</th>
+                    <th className="p-3">Sisa Kewajiban</th>
+                    <th className="p-3">Status</th>
+                    <th className="p-3 text-right">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-800 text-slate-300">
+                  {debts.map(d => {
+                    const isOwner = d.type === 'HUTANG_PEMILIK';
+                    const isPiutang = d.type.startsWith('PIUTANG');
+                    return (
+                      <tr key={d.id} className="hover:bg-slate-800/50">
+                        <td className="p-3">
+                          <div className="font-bold text-white">{d.title}</div>
+                          <div className="text-[10px] text-slate-400">{d.counterparty} {d.notes ? `• ${d.notes}` : ''}</div>
+                        </td>
+                        <td className="p-3">
+                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                            isOwner ? 'bg-indigo-500/10 text-indigo-400 border border-indigo-500/20' :
+                            isPiutang ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20' :
+                            'bg-rose-500/10 text-rose-400 border border-rose-500/20'
+                          }`}>
+                            {d.type.replace('_', ' ')}
+                          </span>
+                        </td>
+                        <td className="p-3 font-mono">{formatIDR(d.initialAmount)}</td>
+                        <td className="p-3 font-mono text-emerald-400">{formatIDR(d.paidAmount)}</td>
+                        <td className="p-3 font-mono font-bold text-amber-400">{formatIDR(d.remainingAmount)}</td>
+                        <td className="p-3">
+                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                            d.status === 'Lunas' ? 'bg-emerald-500/20 text-emerald-400' : 'bg-amber-500/20 text-amber-400'
+                          }`}>
+                            {d.status}
+                          </span>
+                        </td>
+                        <td className="p-3 text-right space-x-2">
+                          {d.status !== 'Lunas' && (
+                            <button
+                              onClick={() => onOpenPayDebt(d)}
+                              className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-lg text-[11px] inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <DollarSign className="w-3 h-3" />
+                              <span>{isPiutang ? 'Terima Bayar' : 'Bayar'}</span>
+                            </button>
+                          )}
+                          <button
+                            onClick={() => onDeleteDebt(d.id)}
+                            className="px-2 py-1 bg-slate-800 hover:bg-rose-900/50 text-slate-400 hover:text-rose-400 rounded-lg text-[11px] cursor-pointer"
+                          >
+                            Hapus
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ==========================================
+          MODAL A: RECORD CUSTOMER PAYMENT (DP / FINAL)
+         ========================================== */}
+      {isCustModalOpen && selectedCustProject && (
+        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-md shadow-2xl p-6 space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+              <div>
+                <h3 className="font-bold text-white text-base flex items-center gap-2">
+                  <CheckCircle2 className="w-5 h-5 text-emerald-400" />
+                  Terima Pembayaran Customer
+                </h3>
+                <p className="text-xs text-slate-400">{selectedCustProject.projectName} ({selectedCustProject.customerName})</p>
+              </div>
+              <button onClick={() => setIsCustModalOpen(false)} className="text-slate-400 hover:text-white">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleExecuteCustPay} className="space-y-4 text-xs">
+              <div>
+                <label className="block font-semibold text-slate-300 mb-1">Tipe Pembayaran</label>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCustPayType('DP');
+                      const selling = selectedCustProject.totalSellingPrice || 0;
+                      const paid = (selectedCustProject.paidDP || 0) + (selectedCustProject.paidFinal || 0);
+                      setCustPayAmount(selectedCustProject.paidDP === 0 ? Math.round(selling * 0.5) : Math.max(0, selling - paid));
+                    }}
+                    className={`py-2 px-3 rounded-xl font-bold border text-center transition-all cursor-pointer ${
+                      custPayType === 'DP'
+                        ? 'bg-amber-500 text-slate-950 border-amber-400'
+                        : 'bg-slate-950 text-slate-400 border-slate-800'
+                    }`}
+                  >
+                    DP Customer
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCustPayType('PELUNASAN');
+                      const selling = selectedCustProject.totalSellingPrice || 0;
+                      const paid = (selectedCustProject.paidDP || 0) + (selectedCustProject.paidFinal || 0);
+                      setCustPayAmount(Math.max(0, selling - paid));
+                    }}
+                    className={`py-2 px-3 rounded-xl font-bold border text-center transition-all cursor-pointer ${
+                      custPayType === 'PELUNASAN'
+                        ? 'bg-emerald-500 text-white border-emerald-400'
+                        : 'bg-slate-950 text-slate-400 border-slate-800'
+                    }`}
+                  >
+                    Pelunasan Final
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-semibold text-slate-300 mb-1">Nominal Pembayaran (Rp)</label>
+                <input
+                  type="number"
+                  required
+                  min={1}
+                  value={custPayAmount}
+                  onChange={(e) => setCustPayAmount(Number(e.target.value))}
+                  className="w-full bg-slate-950 border border-slate-700 text-white font-mono text-base font-bold rounded-xl px-3 py-2 focus:outline-none focus:border-amber-500"
+                />
+              </div>
+
+              <div>
+                <label className="block font-semibold text-slate-300 mb-1">Masuk Rekening / Kas</label>
+                <select
+                  required
+                  value={custPayAccount}
+                  onChange={(e) => setCustPayAccount(e.target.value)}
+                  className="w-full bg-slate-950 border border-slate-700 text-white rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-amber-500 font-semibold"
+                >
+                  {bankAccounts.map(b => (
+                    <option key={b.id} value={b.name}>{b.name} ({b.bankName})</option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block font-semibold text-slate-300 mb-1">Tanggal Terima Transaksi</label>
+                <input
+                  type="date"
+                  required
+                  value={custPayDate}
+                  onChange={(e) => setCustPayDate(e.target.value)}
+                  className="w-full bg-slate-950 border border-slate-700 text-white rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-amber-500 font-mono"
+                />
+              </div>
+
+              <div>
+                <label className="block font-semibold text-slate-300 mb-1">Catatan Transaksi</label>
+                <input
+                  type="text"
+                  value={custPayNotes}
+                  onChange={(e) => setCustPayNotes(e.target.value)}
+                  placeholder="Keterangan pembayaran DP/Pelunasan..."
+                  className="w-full bg-slate-950 border border-slate-700 text-white rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-amber-500"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2 border-t border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setIsCustModalOpen(false)}
+                  className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold rounded-xl text-xs"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl text-xs shadow-lg"
+                >
+                  Simpan Pembayaran
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ==========================================
+          MODAL B: RECORD SPK VENDOR PAYMENT
+         ========================================== */}
+      {isSPKModalOpen && selectedSPK && (
+        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-md shadow-2xl p-6 space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+              <div>
+                <h3 className="font-bold text-white text-base flex items-center gap-2">
+                  <DollarSign className="w-5 h-5 text-rose-400" />
+                  Bayar Vendor SPK
+                </h3>
+                <p className="text-xs text-slate-400">{selectedSPK.spkNo} ({selectedSPK.vendorName})</p>
+              </div>
+              <button onClick={() => setIsSPKModalOpen(false)} className="text-slate-400 hover:text-white">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleExecuteSPKPay} className="space-y-4 text-xs">
+              <div>
+                <label className="block font-semibold text-slate-300 mb-1">Nominal Pembayaran ke Vendor (Rp)</label>
+                <input
+                  type="number"
+                  required
+                  min={1}
+                  value={spkPayAmount}
+                  onChange={(e) => setSPKPayAmount(Number(e.target.value))}
+                  className="w-full bg-slate-950 border border-slate-700 text-white font-mono text-base font-bold rounded-xl px-3 py-2 focus:outline-none focus:border-amber-500"
+                />
+              </div>
+
+              <div>
+                <label className="block font-semibold text-slate-300 mb-1">Sumber Rekening / Kas Out</label>
+                <select
+                  required
+                  value={spkPayAccount}
+                  onChange={(e) => setSPKPayAccount(e.target.value)}
+                  className="w-full bg-slate-950 border border-slate-700 text-white rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-amber-500 font-semibold"
+                >
+                  {bankAccounts.map(b => (
+                    <option key={b.id} value={b.name}>{b.name} ({b.bankName})</option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block font-semibold text-slate-300 mb-1">Tanggal Pembayaran</label>
+                <input
+                  type="date"
+                  required
+                  value={spkPayDate}
+                  onChange={(e) => setSPKPayDate(e.target.value)}
+                  className="w-full bg-slate-950 border border-slate-700 text-white rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-amber-500 font-mono"
+                />
+              </div>
+
+              <div>
+                <label className="block font-semibold text-slate-300 mb-1">Catatan Transaksi</label>
+                <input
+                  type="text"
+                  value={spkPayNotes}
+                  onChange={(e) => setSPKPayNotes(e.target.value)}
+                  placeholder="Keterangan pembayaran ongkos vendor..."
+                  className="w-full bg-slate-950 border border-slate-700 text-white rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-amber-500"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2 border-t border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setIsSPKModalOpen(false)}
+                  className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold rounded-xl text-xs"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 bg-rose-600 hover:bg-rose-500 text-white font-bold rounded-xl text-xs shadow-lg"
+                >
+                  Simpan Pembayaran Vendor
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
