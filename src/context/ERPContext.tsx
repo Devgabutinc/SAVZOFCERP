@@ -154,7 +154,23 @@ interface ERPContextType {
   fulfillBOMFromStock: (id: string, customSupplier?: string) => void;
 
   // Inventory
-  addInventoryMovement: (materialName: string, category: string, unit: string, type: 'IN' | 'OUT', qty: number, unitPrice: number, projectId?: string, projectName?: string, notes?: string) => void;
+  addInventoryMovement: (
+    materialName: string,
+    category: string,
+    unit: string,
+    type: 'IN' | 'OUT',
+    qty: number,
+    unitPrice: number,
+    projectId?: string,
+    projectName?: string,
+    notes?: string,
+    options?: {
+      isPurchase?: boolean;
+      paymentAccount?: string;
+      supplier?: string;
+      sourceType?: 'PEMBELIAN_KAS' | 'STOK_OPNAME' | 'SISA_PRODUKSI' | 'STOK_AWAL' | 'PENGGUNAAN_PROJECT' | 'PENYESUAIAN';
+    }
+  ) => void;
   updateInventoryItem: (id: string, updates: Partial<InventoryItem>) => Promise<void>;
   deleteInventoryItem: (id: string) => Promise<void>;
 
@@ -1067,10 +1083,26 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     unitPrice: number,
     projectId?: string,
     projectName?: string,
-    notes?: string
+    notes?: string,
+    options?: {
+      isPurchase?: boolean;
+      paymentAccount?: string;
+      supplier?: string;
+      sourceType?: 'PEMBELIAN_KAS' | 'STOK_OPNAME' | 'SISA_PRODUKSI' | 'STOK_AWAL' | 'PENGGUNAAN_PROJECT' | 'PENYESUAIAN';
+    }
   ) => {
     const date = new Date().toISOString().split('T')[0];
-    const movement = {
+    const isPurchase = options?.isPurchase ?? false;
+    const paymentAccount = options?.paymentAccount || 'Bank BCA Utama';
+    const supplier = options?.supplier || '';
+    const totalCost = Math.round(qty * unitPrice);
+
+    let defaultSourceType = type === 'IN' 
+      ? (isPurchase ? 'PEMBELIAN_KAS' : 'STOK_OPNAME')
+      : (projectId ? 'PENGGUNAAN_PROJECT' : 'PENYESUAIAN');
+    const sourceType = options?.sourceType || defaultSourceType;
+
+    const movement: InventoryMovement = {
       id: 'mov-' + Date.now(),
       date,
       type,
@@ -1078,11 +1110,33 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       unitPrice,
       projectId,
       projectName,
-      notes: notes || (type === 'IN' ? 'Stok Masuk' : 'Stok Keluar'),
+      notes: notes || (type === 'IN' 
+        ? (isPurchase ? `Pembelian Material (${supplier || 'Supplier'})` : 'Stok Masuk / Opname') 
+        : (projectName ? `Dipakai Produksi ${projectName}` : 'Stok Keluar')),
+      sourceType,
+      isPurchase,
+      paymentAccount: isPurchase ? paymentAccount : undefined,
+      supplier: supplier || undefined,
+      totalCost,
     };
 
+    // If it's a purchase (Beli Baru), create an expense in Finance to deduct Bank / Kas Balance!
+    if (type === 'IN' && isPurchase && totalCost > 0) {
+      addFinanceTransaction({
+        date,
+        projectId,
+        projectName,
+        type: 'EXPENSE_MATERIAL',
+        category: 'Pembelian Material',
+        amount: totalCost,
+        account: paymentAccount,
+        notes: notes || `Pembelian Stok Material: ${materialName} (${qty} ${unit}) - ${supplier ? 'Supplier: ' + supplier : 'Beli Stok'}`,
+        paymentStatus: 'Lunas',
+      });
+    }
+
     const existingIndex = inventory.findIndex(
-      i => i.materialName.toLowerCase() === materialName.toLowerCase()
+      i => i.materialName.toLowerCase().trim() === materialName.toLowerCase().trim()
     );
 
     if (existingIndex >= 0) {

@@ -276,6 +276,11 @@ export interface InventoryMovement {
   projectId?: string;
   projectName?: string;
   notes: string;
+  sourceType?: 'PEMBELIAN_KAS' | 'STOK_OPNAME' | 'SISA_PRODUKSI' | 'STOK_AWAL' | 'PENGGUNAAN_PROJECT' | 'PENYESUAIAN';
+  isPurchase?: boolean;
+  paymentAccount?: string;
+  supplier?: string;
+  totalCost?: number;
 }
 
 export interface InventoryItem {
