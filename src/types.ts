@@ -377,6 +377,31 @@ export interface KanbanStage {
   order: number;
 }
 
+export interface ProjectFinancialSummary {
+  projectId: string;
+  projectName: string;
+  customerName: string;
+  totalSellingPrice: number;
+  totalDPPaid: number;
+  totalFinalPaid: number;
+  totalPaid: number;
+  remainingBalance: number;
+  isLunas: boolean;
+  statusText: 'Belum Bayar' | 'DP Sebagian' | 'Lunas' | 'Lebih Bayar';
+  dpTransactions: FinanceTransaction[];
+  finalTransactions: FinanceTransaction[];
+  allTransactions: FinanceTransaction[];
+  hasAnomalies: boolean;
+  anomalyReason?: string;
+}
+
+export interface DatabaseAuditResult {
+  fixedProjectsCount: number;
+  fixedTransactionsCount: number;
+  details: string[];
+  timestamp: string;
+}
+
 export interface ProjectProfitReport {
   projectId: string;
   projectName: string;

@@ -19,6 +19,7 @@ import {
   ProductMaster, 
   BOMItem, 
   InventoryItem, 
+  InventoryMovement,
   SPK, 
   BankAccount, 
   FinanceTransaction, 
@@ -26,6 +27,8 @@ import {
   UserRole, 
   UserAccount,
   ProjectProfitReport,
+  ProjectFinancialSummary,
+  DatabaseAuditResult,
   DesignAttachment,
   TransactionCategory,
   FixedAsset,
@@ -191,6 +194,12 @@ interface ERPContextType {
   // Profit Analysis Calculator
   getProjectProfitReport: (projectId: string) => ProjectProfitReport;
   getAllProjectsProfitReports: () => ProjectProfitReport[];
+
+  // Project Financial Summary & Database Audit
+  getProjectFinancialSummary: (projectId: string) => ProjectFinancialSummary;
+  getAllProjectsFinancialSummaries: () => ProjectFinancialSummary[];
+  auditAndRepairFinancialData: () => Promise<DatabaseAuditResult>;
+  syncProjectPayments: (projectId: string) => Promise<void>;
 }
 
 function sanitizeForFirestore<T>(data: T): T {
@@ -448,6 +457,44 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
     }
   }, [bankAccounts, financeTransactions]);
+
+  // Auto-heal project financial integrity on load/sync
+  useEffect(() => {
+    if (projects.length === 0 || financeTransactions.length === 0) return;
+
+    projects.forEach(proj => {
+      const projNormName = proj.projectName?.trim().toLowerCase() || '';
+      const projTxs = financeTransactions.filter(t => 
+        t.projectId === proj.id || 
+        (t.projectName && t.projectName.trim().toLowerCase() === projNormName && projNormName !== '')
+      );
+
+      const dpTxs = projTxs.filter(t => 
+        t.type === 'INCOME_DP' || 
+        (t.category && (t.category.toLowerCase().includes('dp customer') || t.category.toLowerCase().includes('pemasukan dp') || t.category.toLowerCase() === 'dp'))
+      );
+
+      const finalTxs = projTxs.filter(t => 
+        t.type === 'INCOME_PELUNASAN' || 
+        (t.category && (t.category.toLowerCase().includes('pelunasan customer') || t.category.toLowerCase().includes('pemasukan pelunasan') || t.category.toLowerCase() === 'pelunasan'))
+      );
+
+      if (dpTxs.length > 0 || finalTxs.length > 0) {
+        const sumDP = dpTxs.reduce((s, t) => s + (t.amount || 0), 0);
+        const sumFinal = finalTxs.reduce((s, t) => s + (t.amount || 0), 0);
+
+        if ((proj.paidDP || 0) !== sumDP || (proj.paidFinal || 0) !== sumFinal) {
+          console.log(`Auto-healing project ${proj.projectName}: DP ${(proj.paidDP || 0)} -> ${sumDP}, Final ${(proj.paidFinal || 0)} -> ${sumFinal}`);
+          updateDoc(doc(db, 'projects', proj.id), sanitizeForFirestore({
+            paidDP: sumDP,
+            paidFinal: sumFinal
+          })).catch(e => console.warn('Auto-heal write error:', e));
+          
+          setProjects(prev => prev.map(p => p.id === proj.id ? { ...p, paidDP: sumDP, paidFinal: sumFinal } : p));
+        }
+      }
+    });
+  }, [projects.length, financeTransactions]);
 
   // Live Chat Helper
   const addChatMessage = async (msgData: Omit<ChatMessage, 'id' | 'timestamp'>): Promise<ChatMessage> => {
@@ -761,11 +808,20 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const proj = projects.find(p => p.id === projectId);
     if (!proj) return;
 
-    const dpInvNo = 'INV-DP/' + new Date().getFullYear() + '/' + String(new Date().getMonth() + 1).padStart(2, '0') + '/' + String(Math.floor(100 + Math.random() * 900));
+    const dpInvNo = proj.dpInvoiceNo || ('INV-DP/' + new Date().getFullYear() + '/' + String(new Date().getMonth() + 1).padStart(2, '0') + '/' + String(Math.floor(100 + Math.random() * 900)));
     
+    // Find current DP transactions sum
+    const projNormName = proj.projectName?.trim().toLowerCase() || '';
+    const currentDPTxs = financeTransactions.filter(t => 
+      (t.projectId === projectId || (t.projectName && t.projectName.trim().toLowerCase() === projNormName && projNormName !== '')) &&
+      (t.type === 'INCOME_DP' || (t.category && (t.category.toLowerCase().includes('dp customer') || t.category.toLowerCase().includes('pemasukan dp') || t.category.toLowerCase() === 'dp')))
+    );
+    const existingDPSum = currentDPTxs.length > 0 ? currentDPTxs.reduce((s, t) => s + (t.amount || 0), 0) : (proj.paidDP || 0);
+    const newTotalDP = existingDPSum + amount;
+
     updateProject(projectId, {
-      paidDP: (proj.paidDP || 0) + amount,
-      dpInvoiceNo: proj.dpInvoiceNo || dpInvNo,
+      paidDP: newTotalDP,
+      dpInvoiceNo: dpInvNo,
       dpInvoiceDate: date,
       status: 'Invoice DP',
       kanbanStageId: proj.kanbanStageId === 'stage-backlog' ? 'stage-material' : proj.kanbanStageId
@@ -789,11 +845,19 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const proj = projects.find(p => p.id === projectId);
     if (!proj) return;
 
-    const finalInvNo = 'INV-FULL/' + new Date().getFullYear() + '/' + String(new Date().getMonth() + 1).padStart(2, '0') + '/' + String(Math.floor(100 + Math.random() * 900));
+    const finalInvNo = proj.finalInvoiceNo || ('INV-FULL/' + new Date().getFullYear() + '/' + String(new Date().getMonth() + 1).padStart(2, '0') + '/' + String(Math.floor(100 + Math.random() * 900)));
+
+    const projNormName = proj.projectName?.trim().toLowerCase() || '';
+    const currentFinalTxs = financeTransactions.filter(t => 
+      (t.projectId === projectId || (t.projectName && t.projectName.trim().toLowerCase() === projNormName && projNormName !== '')) &&
+      (t.type === 'INCOME_PELUNASAN' || (t.category && (t.category.toLowerCase().includes('pelunasan customer') || t.category.toLowerCase().includes('pemasukan pelunasan') || t.category.toLowerCase() === 'pelunasan')))
+    );
+    const existingFinalSum = currentFinalTxs.length > 0 ? currentFinalTxs.reduce((s, t) => s + (t.amount || 0), 0) : (proj.paidFinal || 0);
+    const newTotalFinal = existingFinalSum + amount;
 
     updateProject(projectId, {
-      paidFinal: (proj.paidFinal || 0) + amount,
-      finalInvoiceNo: proj.finalInvoiceNo || finalInvNo,
+      paidFinal: newTotalFinal,
+      finalInvoiceNo: finalInvNo,
       finalInvoiceDate: date,
       status: 'Closed',
     });
@@ -1097,7 +1161,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const supplier = options?.supplier || '';
     const totalCost = Math.round(qty * unitPrice);
 
-    let defaultSourceType = type === 'IN' 
+    const defaultSourceType: 'PEMBELIAN_KAS' | 'STOK_OPNAME' | 'SISA_PRODUKSI' | 'STOK_AWAL' | 'PENGGUNAAN_PROJECT' | 'PENYESUAIAN' = type === 'IN' 
       ? (isPurchase ? 'PEMBELIAN_KAS' : 'STOK_OPNAME')
       : (projectId ? 'PENGGUNAAN_PROJECT' : 'PENYESUAIAN');
     const sourceType = options?.sourceType || defaultSourceType;
@@ -1203,16 +1267,68 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
+  // Project Payments Synchronization Helper
+  const syncProjectPaymentsWithTransactions = async (projectId: string, currentTransactions?: FinanceTransaction[]) => {
+    const txList = currentTransactions || financeTransactions;
+    const targetProj = projects.find(p => p.id === projectId);
+    if (!targetProj) return;
+
+    const projNormName = targetProj.projectName?.trim().toLowerCase() || '';
+
+    const projectTxList = txList.filter(t => 
+      t.projectId === projectId || 
+      (t.projectName && t.projectName.trim().toLowerCase() === projNormName && projNormName !== '')
+    );
+
+    const dpTxList = projectTxList.filter(t => 
+      t.type === 'INCOME_DP' || 
+      (t.category && (t.category.toLowerCase().includes('dp customer') || t.category.toLowerCase().includes('pemasukan dp') || t.category.toLowerCase() === 'dp'))
+    );
+
+    const finalTxList = projectTxList.filter(t => 
+      t.type === 'INCOME_PELUNASAN' || 
+      (t.category && (t.category.toLowerCase().includes('pelunasan customer') || t.category.toLowerCase().includes('pemasukan pelunasan') || t.category.toLowerCase() === 'pelunasan'))
+    );
+
+    const sumDP = dpTxList.reduce((sum, t) => sum + (t.amount || 0), 0);
+    const sumFinal = finalTxList.reduce((sum, t) => sum + (t.amount || 0), 0);
+
+    // If there are recorded transactions, the sum is the truth!
+    if (dpTxList.length > 0 || finalTxList.length > 0) {
+      if (targetProj.paidDP !== sumDP || targetProj.paidFinal !== sumFinal) {
+        setProjects(prev => prev.map(p => p.id === projectId ? { ...p, paidDP: sumDP, paidFinal: sumFinal } : p));
+        try {
+          await updateDoc(doc(db, 'projects', projectId), sanitizeForFirestore({
+            paidDP: sumDP,
+            paidFinal: sumFinal
+          }));
+        } catch (e) {
+          console.error('Error auto-syncing project payments in Firestore:', e);
+        }
+      }
+    }
+  };
+
+  const syncProjectPayments = async (projectId: string) => {
+    await syncProjectPaymentsWithTransactions(projectId, financeTransactions);
+  };
+
   // Finance
   const addFinanceTransaction = (tx: Omit<FinanceTransaction, 'id'>) => {
     const id = 'tx-' + Date.now();
     const newTx: FinanceTransaction = { ...tx, id };
-    setFinanceTransactions(prev => [newTx, ...prev.filter(t => t.id !== id)]);
+    const updatedList = [newTx, ...financeTransactions.filter(t => t.id !== id)];
+    setFinanceTransactions(updatedList);
     setDoc(doc(db, 'financeTransactions', id), sanitizeForFirestore(newTx));
+
+    if (tx.projectId) {
+      syncProjectPaymentsWithTransactions(tx.projectId, updatedList);
+    }
   };
 
   const updateFinanceTransaction = async (id: string, updates: Partial<FinanceTransaction>) => {
-    setFinanceTransactions(prev => prev.map(t => {
+    const existingTx = financeTransactions.find(t => t.id === id);
+    const updatedTransactions = financeTransactions.map(t => {
       if (t.id !== id) return t;
       const updated = { ...t, ...updates };
       if (updates.projectId === '' || updates.projectId === undefined) {
@@ -1220,7 +1336,8 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         delete updated.projectName;
       }
       return updated;
-    }));
+    });
+    setFinanceTransactions(updatedTransactions);
     try {
       const payload: any = sanitizeForFirestore(updates);
       if (updates.projectId === '' || updates.projectId === undefined) {
@@ -1228,15 +1345,29 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         payload.projectName = deleteField();
       }
       await updateDoc(doc(db, 'financeTransactions', id), payload);
+
+      // Auto-sync project payments if this transaction affects a project
+      const affectedProjectIds = new Set<string>();
+      if (existingTx?.projectId) affectedProjectIds.add(existingTx.projectId);
+      if (updates.projectId) affectedProjectIds.add(updates.projectId);
+
+      for (const pId of affectedProjectIds) {
+        await syncProjectPaymentsWithTransactions(pId, updatedTransactions);
+      }
     } catch (e) {
       console.error('Error updating finance transaction in Firestore:', e);
     }
   };
 
   const deleteFinanceTransaction = async (id: string) => {
-    setFinanceTransactions(prev => prev.filter(t => t.id !== id));
+    const existingTx = financeTransactions.find(t => t.id === id);
+    const updatedTransactions = financeTransactions.filter(t => t.id !== id);
+    setFinanceTransactions(updatedTransactions);
     try {
       await deleteDoc(doc(db, 'financeTransactions', id));
+      if (existingTx?.projectId) {
+        await syncProjectPaymentsWithTransactions(existingTx.projectId, updatedTransactions);
+      }
     } catch (e) {
       console.error('Error deleting finance transaction from Firestore:', e);
     }
@@ -1622,6 +1753,146 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return projects.map(p => getProjectProfitReport(p.id));
   };
 
+  // Project Financial Summary & Database Audit
+  const getProjectFinancialSummary = (projectId: string): ProjectFinancialSummary => {
+    const proj = projects.find(p => p.id === projectId);
+    if (!proj) {
+      return {
+        projectId: '',
+        projectName: 'Unknown Project',
+        customerName: '-',
+        totalSellingPrice: 0,
+        totalDPPaid: 0,
+        totalFinalPaid: 0,
+        totalPaid: 0,
+        remainingBalance: 0,
+        isLunas: false,
+        statusText: 'Belum Bayar',
+        dpTransactions: [],
+        finalTransactions: [],
+        allTransactions: [],
+        hasAnomalies: false,
+      };
+    }
+
+    const projNormName = proj.projectName?.trim().toLowerCase() || '';
+
+    // Transactions associated with project
+    const projectTxList = financeTransactions.filter(t => 
+      t.projectId === projectId || 
+      (t.projectName && t.projectName.trim().toLowerCase() === projNormName && projNormName !== '')
+    );
+
+    const dpTxList = projectTxList.filter(t => 
+      t.type === 'INCOME_DP' || 
+      (t.category && (t.category.toLowerCase().includes('dp customer') || t.category.toLowerCase().includes('pemasukan dp') || t.category.toLowerCase() === 'dp'))
+    );
+
+    const finalTxList = projectTxList.filter(t => 
+      t.type === 'INCOME_PELUNASAN' || 
+      (t.category && (t.category.toLowerCase().includes('pelunasan customer') || t.category.toLowerCase().includes('pemasukan pelunasan') || t.category.toLowerCase() === 'pelunasan'))
+    );
+
+    const sumTxDP = dpTxList.reduce((sum, t) => sum + (t.amount || 0), 0);
+    const sumTxFinal = finalTxList.reduce((sum, t) => sum + (t.amount || 0), 0);
+
+    // If transactions exist, they are source of truth. Otherwise fallback to project fields
+    const totalDPPaid = (dpTxList.length > 0 || sumTxDP > 0) ? sumTxDP : (proj.paidDP || 0);
+    const totalFinalPaid = (finalTxList.length > 0 || sumTxFinal > 0) ? sumTxFinal : (proj.paidFinal || 0);
+
+    const totalSelling = proj.totalSellingPrice || proj.items?.reduce((s, i) => s + (i.totalPrice || (i.qty * i.unitPrice)), 0) || 0;
+    const totalPaid = totalDPPaid + totalFinalPaid;
+    const remainingBalance = Math.max(0, totalSelling - totalPaid);
+    const isLunas = totalPaid >= totalSelling && totalSelling > 0;
+
+    let statusText: 'Belum Bayar' | 'DP Sebagian' | 'Lunas' | 'Lebih Bayar' = 'Belum Bayar';
+    if (totalPaid > totalSelling && totalSelling > 0) statusText = 'Lebih Bayar';
+    else if (isLunas) statusText = 'Lunas';
+    else if (totalPaid > 0) statusText = 'DP Sebagian';
+
+    let hasAnomalies = false;
+    let anomalyReason = '';
+    if (totalPaid > totalSelling && totalSelling > 0) {
+      hasAnomalies = true;
+      anomalyReason = `Total pembayaran (Rp ${totalPaid.toLocaleString('id-ID')}) melebihi nilai kontrak order (Rp ${totalSelling.toLocaleString('id-ID')}). Cek apakah ada input dobel/salah.`;
+    }
+    if ((proj.paidDP || 0) !== totalDPPaid || (proj.paidFinal || 0) !== totalFinalPaid) {
+      hasAnomalies = true;
+      anomalyReason = (anomalyReason ? anomalyReason + ' | ' : '') + 'Data DP/Pelunasan tersimpan berbeda dengan akumulasi riwayat transaksi.';
+    }
+
+    return {
+      projectId: proj.id,
+      projectName: proj.projectName,
+      customerName: proj.customerName,
+      totalSellingPrice: totalSelling,
+      totalDPPaid,
+      totalFinalPaid,
+      totalPaid,
+      remainingBalance,
+      isLunas,
+      statusText,
+      dpTransactions: dpTxList,
+      finalTransactions: finalTxList,
+      allTransactions: projectTxList,
+      hasAnomalies,
+      anomalyReason
+    };
+  };
+
+  const getAllProjectsFinancialSummaries = (): ProjectFinancialSummary[] => {
+    return projects.map(p => getProjectFinancialSummary(p.id));
+  };
+
+  const auditAndRepairFinancialData = async (): Promise<DatabaseAuditResult> => {
+    let fixedProjectsCount = 0;
+    let fixedTransactionsCount = 0;
+    const details: string[] = [];
+
+    const nowStr = new Date().toLocaleString('id-ID');
+
+    for (const proj of projects) {
+      const summary = getProjectFinancialSummary(proj.id);
+      let needsFix = false;
+      const updates: Partial<Project> = {};
+
+      if ((proj.paidDP || 0) !== summary.totalDPPaid) {
+        updates.paidDP = summary.totalDPPaid;
+        needsFix = true;
+      }
+
+      if ((proj.paidFinal || 0) !== summary.totalFinalPaid) {
+        updates.paidFinal = summary.totalFinalPaid;
+        needsFix = true;
+      }
+
+      if (needsFix) {
+        fixedProjectsCount++;
+        details.push(
+          `Project "${proj.projectName}": Sinkronisasi berhasil. DP diperbarui dari Rp ${(proj.paidDP || 0).toLocaleString('id-ID')} -> Rp ${summary.totalDPPaid.toLocaleString('id-ID')}, Pelunasan dari Rp ${(proj.paidFinal || 0).toLocaleString('id-ID')} -> Rp ${summary.totalFinalPaid.toLocaleString('id-ID')}. Sisa Tagihan: Rp ${summary.remainingBalance.toLocaleString('id-ID')}.`
+        );
+
+        setProjects(prev => prev.map(p => p.id === proj.id ? { ...p, ...updates } : p));
+        try {
+          await updateDoc(doc(db, 'projects', proj.id), sanitizeForFirestore(updates));
+        } catch (e) {
+          console.error(`Error updating project ${proj.id} during audit:`, e);
+        }
+      }
+    }
+
+    if (details.length === 0) {
+      details.push('Semua data project dan transaksi keuangan sudah 100% sinkron dan normal.');
+    }
+
+    return {
+      fixedProjectsCount,
+      fixedTransactionsCount,
+      details,
+      timestamp: nowStr
+    };
+  };
+
   return (
     <ERPContext.Provider
       value={{
@@ -1725,6 +1996,11 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
         getProjectProfitReport,
         getAllProjectsProfitReports,
+
+        getProjectFinancialSummary,
+        getAllProjectsFinancialSummaries,
+        auditAndRepairFinancialData,
+        syncProjectPayments,
       }}
     >
       {children}

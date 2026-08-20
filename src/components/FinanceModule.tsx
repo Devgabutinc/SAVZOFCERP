@@ -7,6 +7,7 @@ import {
   HutangPiutangView, 
   AsetTetapView, 
   LaporanEvaluasiKategoriView,
+  AuditDatabaseView,
   DebtModal, 
   DebtPayModal, 
   AssetModal 
@@ -45,7 +46,8 @@ import {
   Truck,
   HandCoins,
   Calendar,
-  BarChart3
+  BarChart3,
+  Sparkles
 } from 'lucide-react';
 
 export const FinanceModule: React.FC = () => {
@@ -80,11 +82,14 @@ export const FinanceModule: React.FC = () => {
     recordDebtPayment,
     deleteDebt,
     recordSPKPayment,
-    getAccountBalance
+    getAccountBalance,
+    getProjectFinancialSummary,
+    auditAndRepairFinancialData,
+    syncProjectPayments
   } = useERP();
 
   // Navigation Tab State
-  const [activeTab, setActiveTab] = useState<'jurnal' | 'neraca' | 'hutang-piutang' | 'aset-tetap' | 'kategori' | 'arus-kas' | 'evaluasi-kategori'>('jurnal');
+  const [activeTab, setActiveTab] = useState<'jurnal' | 'neraca' | 'hutang-piutang' | 'aset-tetap' | 'kategori' | 'arus-kas' | 'evaluasi-kategori' | 'audit-db'>('jurnal');
 
   // Modals
   const [isTxModalOpen, setIsTxModalOpen] = useState(false);
@@ -977,6 +982,18 @@ export const FinanceModule: React.FC = () => {
           <BarChart3 className="w-4 h-4 text-rose-400" />
           <span>7. Evaluasi Bulanan Kategori</span>
         </button>
+
+        <button
+          onClick={() => setActiveTab('audit-db')}
+          className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all ${
+            activeTab === 'audit-db'
+              ? 'bg-amber-500 text-slate-950 shadow-md'
+              : 'text-amber-400/90 hover:text-white hover:bg-amber-500/10 border border-amber-500/20'
+          }`}
+        >
+          <Sparkles className="w-4 h-4 text-amber-400" />
+          <span>8. Audit & Sinkronisasi DB</span>
+        </button>
       </div>
 
       {/* TAB 1: JURNAL & REKENING BANK */}
@@ -1281,6 +1298,7 @@ export const FinanceModule: React.FC = () => {
           recordDPPayment={recordDPPayment}
           recordFinalPayment={recordFinalPayment}
           recordSPKPayment={recordSPKPayment}
+          getProjectFinancialSummary={getProjectFinancialSummary}
         />
       )}
 
@@ -1561,6 +1579,19 @@ export const FinanceModule: React.FC = () => {
             periodType === 'this_year' ? 'Tahun Ini' :
             periodType === 'custom' ? `Kustom (${startDate} s.d ${endDate})` : 'Semua Data'
           }
+        />
+      )}
+
+      {/* TAB 8: AUDIT & REKONSILIASI DATABASE KEUANGAN */}
+      {activeTab === 'audit-db' && (
+        <AuditDatabaseView
+          projects={projects}
+          financeTransactions={financeTransactions}
+          getProjectFinancialSummary={getProjectFinancialSummary}
+          auditAndRepairFinancialData={auditAndRepairFinancialData}
+          syncProjectPayments={syncProjectPayments}
+          formatIDR={formatIDR}
+          onOpenEditTx={(tx) => handleOpenEditTxModal(tx)}
         />
       )}
 

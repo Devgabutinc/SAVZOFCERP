@@ -7,11 +7,12 @@ import { getCompanyProfile } from '../utils/companyProfile';
 import { renderPdfSignatureBlock } from '../utils/pdfSignature';
 
 export const InvoiceModule: React.FC = () => {
-  const { projects, recordDPPayment, recordFinalPayment } = useERP();
+  const { projects, getProjectFinancialSummary } = useERP();
 
   const handlePrintInvoice = (p: Project, type: 'DP' | 'FINAL') => {
     const doc = new jsPDF();
     const profile = getCompanyProfile();
+    const summary = getProjectFinancialSummary(p.id);
 
     // Header Banner
     doc.setFillColor(15, 23, 42);
@@ -36,7 +37,7 @@ export const InvoiceModule: React.FC = () => {
     doc.text(profile.tagline || 'Your Solution For Every Custom Need', 46, 23);
 
     const invNo = type === 'DP' ? (p.dpInvoiceNo || 'INV-DP-PENDING') : (p.finalInvoiceNo || 'INV-FULL-PENDING');
-    const invTitle = type === 'DP' ? 'INVOICE DOWN PAYMENT (50%)' : 'INVOICE PELUNASAN (100%)';
+    const invTitle = type === 'DP' ? 'INVOICE DOWN PAYMENT (DP)' : 'INVOICE PELUNASAN (100%)';
 
     doc.setFontSize(13);
     doc.setFont('helvetica', 'bold');
@@ -49,50 +50,91 @@ export const InvoiceModule: React.FC = () => {
     doc.setTextColor(30, 41, 59);
     doc.setFontSize(11);
     doc.setFont('helvetica', 'bold');
-    doc.text(`NAMA PROJECT: ${p.projectName}`, 15, 45);
+    doc.text(`NAMA PROJECT: ${summary.projectName}`, 15, 45);
 
     doc.setFontSize(10);
     doc.setFont('helvetica', 'normal');
-    doc.text(`Customer: ${p.customerName} (${p.companyName || '-'})`, 15, 52);
-    doc.text(`Telepon: ${p.customerPhone}`, 15, 58);
-    doc.text(`Alamat: ${p.address}`, 15, 64);
+    doc.text(`Customer: ${summary.customerName} (${p.companyName || '-'})`, 15, 52);
+    doc.text(`Telepon: ${p.customerPhone || '-'}`, 15, 58);
+    doc.text(`Alamat: ${p.address || '-'}`, 15, 64);
 
     // Amount Summary Box
+    const totalSelling = summary.totalSellingPrice;
+    const totalDPPaid = summary.totalDPPaid;
+    const remainingBalance = summary.remainingBalance;
+
+    // Dynamic height based on DP history count
+    const dpList = summary.dpTransactions;
+    const boxHeight = type === 'FINAL' && dpList.length > 1 ? 55 + (dpList.length * 5) : 45;
+
     doc.setFillColor(241, 245, 249);
-    doc.rect(15, 75, 180, 40, 'F');
+    doc.rect(15, 75, 180, boxHeight, 'F');
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(11);
-    doc.text('Rincian Tagihan Invoice:', 20, 85);
-
-    const totalSelling = p.totalSellingPrice;
-    const amountToPay = type === 'DP' ? Math.round(totalSelling * 0.5) : (totalSelling - p.paidDP);
+    doc.text('Rincian Tagihan Invoice:', 20, 84);
 
     doc.setFont('helvetica', 'normal');
-    doc.text(`Total Penawaran Project: ${new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR' }).format(totalSelling)}`, 20, 93);
-    doc.text(`DP 50% Sebelumnya: ${new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR' }).format(p.paidDP)}`, 20, 100);
+    doc.setFontSize(10);
+    doc.text(`Total Penawaran Project: ${new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(totalSelling)}`, 20, 92);
 
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(12);
-    doc.text(`TOTAL DIBAYAR: ${new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR' }).format(amountToPay)}`, 20, 108);
+    let curY = 99;
+    if (type === 'DP') {
+      const amountToPay = totalDPPaid > 0 ? totalDPPaid : Math.round(totalSelling * 0.5);
+      doc.text(`Target DP Pembayaran: ${new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(amountToPay)}`, 20, curY);
+      curY += 8;
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(11);
+      doc.text(`TOTAL TAGIHAN DP: ${new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(amountToPay)}`, 20, curY);
+      curY += 7;
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(9);
+      doc.text(`Status: ${totalDPPaid >= amountToPay ? 'SUDAH DITERIMA (LUNAS DP)' : 'MENUNGGU PEMBAYARAN'}`, 20, curY);
+    } else {
+      // Pelunasan
+      doc.text(`Total DP Diterima: ${new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(totalDPPaid)}`, 20, curY);
+      curY += 6;
+
+      if (dpList.length > 1) {
+        doc.setFontSize(8.5);
+        doc.setTextColor(100, 116, 139);
+        dpList.forEach((dp, idx) => {
+          doc.text(`  • DP ${idx + 1} (${dp.date}): ${new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(dp.amount)}`, 25, curY);
+          curY += 5;
+        });
+        doc.setFontSize(10);
+        doc.setTextColor(30, 41, 59);
+      }
+
+      curY += 2;
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(11);
+      doc.text(`SISA TAGIHAN PELUNASAN: ${new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(remainingBalance)}`, 20, curY);
+      curY += 6;
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(9);
+      doc.text(`Status: ${summary.isLunas ? 'SUDAH LUNAS 100%' : (totalDPPaid > 0 ? 'SISA PELUNASAN TERTAGIH' : 'BELUM DIBAYAR')}`, 20, curY);
+    }
+
+    const bankStartY = 75 + boxHeight + 10;
 
     // Bank Accounts
     doc.setFontSize(10);
     doc.setFont('helvetica', 'bold');
-    doc.text(`Transfer Pembayaran Resmi ${profile.companyName}:`, 15, 130);
+    doc.text(`Transfer Pembayaran Resmi ${profile.companyName}:`, 15, bankStartY);
     doc.setFont('helvetica', 'normal');
     
     if (profile.bankDetails) {
       const bankLines = profile.bankDetails.split('\n');
       bankLines.forEach((line, idx) => {
-        doc.text(line, 15, 137 + (idx * 7));
+        doc.text(line, 15, bankStartY + 7 + (idx * 7));
       });
     } else {
-      doc.text('• Bank SMBC : 90130469806 a.n. FAKHRI SABILLA ARBY', 15, 137);
-      doc.text('• DANA : 082111321173 a.n. FAKHRI SABILLA ARBY', 15, 144);
+      doc.text('• Bank SMBC : 90130469806 a.n. FAKHRI SABILLA ARBY', 15, bankStartY + 7);
+      doc.text('• DANA : 082111321173 a.n. FAKHRI SABILLA ARBY', 15, bankStartY + 14);
     }
 
     // Render Digital Signature / TTD Block
-    renderPdfSignatureBlock(doc, profile, 130, { titleText: 'Hormat Kami,' });
+    renderPdfSignatureBlock(doc, profile, bankStartY + 5, { titleText: 'Hormat Kami,' });
 
     // Footer
     const totalPages = (doc as any).internal.getNumberOfPages();
@@ -130,14 +172,15 @@ export const InvoiceModule: React.FC = () => {
           Modul Invoice DP & Invoice Pelunasan
         </h1>
         <p className="text-xs text-slate-400 mt-1">
-          Invoice dibuat otomatis dari data Quotation & Sales Order. Nomor invoice otomatis diterbitkan saat pembayaran dicatat.
+          Invoice tersinkronisasi real-time dengan data riwayat transaksi & mutasi keuangan. Otomatis menghitung akumulasi DP, sisa pelunasan, dan status pembayaran.
         </p>
       </div>
 
       {/* Invoice List */}
       <div className="bg-slate-900 rounded-2xl border border-slate-800 overflow-hidden shadow-sm">
-        <div className="p-4 border-b border-slate-800 text-sm font-bold text-white">
-          Daftar Invoice Project
+        <div className="p-4 border-b border-slate-800 flex items-center justify-between">
+          <span className="text-sm font-bold text-white">Daftar Invoice Project</span>
+          <span className="text-xs text-slate-400">Total {projects.length} Project Aktif</span>
         </div>
 
         <div className="overflow-x-auto">
@@ -146,61 +189,75 @@ export const InvoiceModule: React.FC = () => {
               <tr>
                 <th className="px-4 py-3">Nama Project</th>
                 <th className="px-4 py-3">Customer</th>
-                <th className="px-4 py-3 text-right">Harga Total</th>
-                <th className="px-4 py-3 text-center">Invoice DP (50%)</th>
-                <th className="px-4 py-3 text-center">Invoice Pelunasan</th>
+                <th className="px-4 py-3 text-right">Nilai Project</th>
+                <th className="px-4 py-3 text-right">Total DP</th>
+                <th className="px-4 py-3 text-right">Sisa Tagihan</th>
+                <th className="px-4 py-3 text-center">Status</th>
                 <th className="px-4 py-3 text-right">Aksi Cetak</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800/80">
-              {projects.map((p) => (
-                <tr key={p.id} className="hover:bg-slate-800/50 transition-colors">
-                  <td className="px-4 py-3 font-bold text-white truncate max-w-[200px]">
-                    {p.projectName}
-                  </td>
-                  <td className="px-4 py-3 text-slate-300 truncate max-w-[150px]">
-                    {p.customerName}
-                  </td>
-                  <td className="px-4 py-3 text-right font-bold text-white">
-                    {formatIDR(p.totalSellingPrice)}
-                  </td>
-                  <td className="px-4 py-3 text-center">
-                    {p.paidDP > 0 ? (
-                      <span className="inline-flex items-center gap-1 text-xs text-emerald-400 font-mono font-bold">
-                        <CheckCircle2 className="w-3.5 h-3.5" /> {p.dpInvoiceNo || 'DP PAID'}
-                      </span>
-                    ) : (
-                      <span className="text-xs text-slate-500">Belum DP</span>
-                    )}
-                  </td>
-                  <td className="px-4 py-3 text-center">
-                    {p.paidFinal > 0 ? (
-                      <span className="inline-flex items-center gap-1 text-xs text-emerald-400 font-mono font-bold">
-                        <CheckCircle2 className="w-3.5 h-3.5" /> {p.finalInvoiceNo || 'FULL PAID'}
-                      </span>
-                    ) : (
-                      <span className="text-xs text-slate-500">Belum Pelunasan</span>
-                    )}
-                  </td>
-                  <td className="px-4 py-3 text-right space-x-2">
-                    <button
-                      onClick={() => handlePrintInvoice(p, 'DP')}
-                      className="px-2.5 py-1 text-xs bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-lg inline-flex items-center gap-1 transition-colors"
-                    >
-                      <Printer className="w-3.5 h-3.5 text-amber-400" />
-                      <span>PDF DP</span>
-                    </button>
+              {projects.map((p) => {
+                const summary = getProjectFinancialSummary(p.id);
+                return (
+                  <tr key={p.id} className="hover:bg-slate-800/50 transition-colors">
+                    <td className="px-4 py-3 font-bold text-white truncate max-w-[200px]">
+                      {p.projectName}
+                    </td>
+                    <td className="px-4 py-3 text-slate-300 truncate max-w-[150px]">
+                      {p.customerName}
+                    </td>
+                    <td className="px-4 py-3 text-right font-bold text-white">
+                      {formatIDR(summary.totalSellingPrice)}
+                    </td>
+                    <td className="px-4 py-3 text-right text-emerald-400 font-mono">
+                      {formatIDR(summary.totalDPPaid)}
+                      {summary.dpTransactions.length > 1 && (
+                        <div className="text-[10px] text-slate-400">
+                          ({summary.dpTransactions.length}x pembayaran)
+                        </div>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 text-right text-amber-400 font-mono font-bold">
+                      {formatIDR(summary.remainingBalance)}
+                    </td>
+                    <td className="px-4 py-3 text-center">
+                      {summary.isLunas ? (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                          <CheckCircle2 className="w-3 h-3" /> Lunas
+                        </span>
+                      ) : summary.totalDPPaid > 0 ? (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-blue-500/10 text-blue-400 border border-blue-500/20">
+                          <Clock className="w-3 h-3" /> DP Masuk
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-800 text-slate-400">
+                          Belum Bayar
+                        </span>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 text-right space-x-2">
+                      <button
+                        onClick={() => handlePrintInvoice(p, 'DP')}
+                        className="px-2.5 py-1 text-xs bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-lg inline-flex items-center gap-1 transition-colors"
+                        title="Cetak Invoice DP"
+                      >
+                        <Printer className="w-3.5 h-3.5 text-amber-400" />
+                        <span>PDF DP</span>
+                      </button>
 
-                    <button
-                      onClick={() => handlePrintInvoice(p, 'FINAL')}
-                      className="px-2.5 py-1 text-xs bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-lg inline-flex items-center gap-1 transition-colors"
-                    >
-                      <Printer className="w-3.5 h-3.5 text-emerald-400" />
-                      <span>PDF Pelunasan</span>
-                    </button>
-                  </td>
-                </tr>
-              ))}
+                      <button
+                        onClick={() => handlePrintInvoice(p, 'FINAL')}
+                        className="px-2.5 py-1 text-xs bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-lg inline-flex items-center gap-1 transition-colors"
+                        title="Cetak Invoice Pelunasan"
+                      >
+                        <Printer className="w-3.5 h-3.5 text-emerald-400" />
+                        <span>PDF Pelunasan</span>
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

@@ -6,8 +6,10 @@ import {
   Project, 
   SPK, 
   InventoryItem,
-  FinanceTransaction,
+  FinanceTransaction, 
   TransactionCategory,
+  ProjectFinancialSummary,
+  DatabaseAuditResult,
   isIncomeTransaction
 } from '../types';
 import { 
@@ -37,7 +39,12 @@ import {
   PieChart,
   Users,
   AlertCircle,
-  Clock
+  Clock,
+  RefreshCw,
+  CheckCheck,
+  Sparkles,
+  ExternalLink,
+  Edit3
 } from 'lucide-react';
 import { downloadCategoryEvaluationPDF, downloadNeracaPDF } from '../utils/financePdf';
 
@@ -392,6 +399,7 @@ interface HutangPiutangViewProps {
   recordDPPayment?: (projectId: string, amount: number, account: any, date: string, notes?: string) => void;
   recordFinalPayment?: (projectId: string, amount: number, account: any, date: string, notes?: string) => void;
   recordSPKPayment?: (spkId: string, amount: number, account: any, date: string, notes?: string) => void;
+  getProjectFinancialSummary?: (projectId: string) => ProjectFinancialSummary;
 }
 
 export const HutangPiutangView: React.FC<HutangPiutangViewProps> = ({
@@ -406,7 +414,8 @@ export const HutangPiutangView: React.FC<HutangPiutangViewProps> = ({
   onDeleteDebt,
   recordDPPayment,
   recordFinalPayment,
-  recordSPKPayment
+  recordSPKPayment,
+  getProjectFinancialSummary
 }) => {
   const [subTab, setSubTab] = useState<'all' | 'customer' | 'vendor' | 'debts'>('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -430,6 +439,10 @@ export const HutangPiutangView: React.FC<HutangPiutangViewProps> = ({
   // 1. Calculate Customer Receivables (Unpaid Sales Orders)
   const allUnpaidProjects = projects.filter(p => {
     if (p.status === 'Cancelled') return false;
+    if (getProjectFinancialSummary) {
+      const summary = getProjectFinancialSummary(p.id);
+      return summary.remainingBalance > 0;
+    }
     const selling = p.totalSellingPrice || 0;
     const paid = (p.paidDP || 0) + (p.paidFinal || 0);
     return selling > paid;
@@ -446,6 +459,9 @@ export const HutangPiutangView: React.FC<HutangPiutangViewProps> = ({
   });
 
   const totalPiutangCustomer = allUnpaidProjects.reduce((sum, p) => {
+    if (getProjectFinancialSummary) {
+      return sum + getProjectFinancialSummary(p.id).remainingBalance;
+    }
     const selling = p.totalSellingPrice || 0;
     const paid = (p.paidDP || 0) + (p.paidFinal || 0);
     return sum + Math.max(0, selling - paid);
@@ -2165,6 +2181,426 @@ export const LaporanEvaluasiKategoriView: React.FC<LaporanEvaluasiKategoriViewPr
             })
           )}
         </div>
+      </div>
+    </div>
+  );
+};
+
+// ==========================================
+// 8. AUDIT & REKONSILIASI DATABASE VIEW
+// ==========================================
+interface AuditDatabaseViewProps {
+  projects: Project[];
+  financeTransactions: FinanceTransaction[];
+  getProjectFinancialSummary: (projectId: string) => ProjectFinancialSummary;
+  auditAndRepairFinancialData: () => Promise<DatabaseAuditResult>;
+  syncProjectPayments: (projectId: string) => Promise<void>;
+  formatIDR: (val: number) => string;
+  onOpenEditTx?: (tx: FinanceTransaction) => void;
+}
+
+export const AuditDatabaseView: React.FC<AuditDatabaseViewProps> = ({
+  projects,
+  financeTransactions,
+  getProjectFinancialSummary,
+  auditAndRepairFinancialData,
+  syncProjectPayments,
+  formatIDR,
+  onOpenEditTx
+}) => {
+  const [isAuditing, setIsAuditing] = useState(false);
+  const [auditResult, setAuditResult] = useState<DatabaseAuditResult | null>(null);
+  const [syncingProjectId, setSyncingProjectId] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [filterStatus, setFilterStatus] = useState<'ALL' | 'ANOMALY' | 'UNPAID' | 'LUNAS'>('ALL');
+  const [expandedProjectId, setExpandedProjectId] = useState<string | null>(null);
+
+  const handleRunAudit = async () => {
+    setIsAuditing(true);
+    try {
+      const res = await auditAndRepairFinancialData();
+      setAuditResult(res);
+    } catch (e) {
+      console.error('Audit failed:', e);
+    } finally {
+      setIsAuditing(false);
+    }
+  };
+
+  const handleSyncSingleProject = async (projectId: string) => {
+    setSyncingProjectId(projectId);
+    try {
+      await syncProjectPayments(projectId);
+    } catch (e) {
+      console.error('Sync failed:', e);
+    } finally {
+      setSyncingProjectId(null);
+    }
+  };
+
+  // Build summaries
+  const summaries = projects.map(p => getProjectFinancialSummary(p.id));
+  const anomaliesCount = summaries.filter(s => s.hasAnomalies).length;
+  const unpaidCount = summaries.filter(s => !s.isLunas).length;
+  const lunasCount = summaries.filter(s => s.isLunas).length;
+  const totalVerifiedInflow = summaries.reduce((s, p) => s + p.totalPaid, 0);
+  const totalRemainingReceivables = summaries.reduce((s, p) => s + p.remainingBalance, 0);
+
+  const filteredSummaries = summaries.filter(s => {
+    if (filterStatus === 'ANOMALY' && !s.hasAnomalies) return false;
+    if (filterStatus === 'UNPAID' && s.isLunas) return false;
+    if (filterStatus === 'LUNAS' && !s.isLunas) return false;
+
+    if (searchQuery.trim()) {
+      const q = searchQuery.toLowerCase();
+      return (
+        s.projectName.toLowerCase().includes(q) ||
+        s.customerName.toLowerCase().includes(q)
+      );
+    }
+    return true;
+  });
+
+  return (
+    <div className="space-y-6">
+      {/* Top Banner & Quick Repair Action */}
+      <div className="bg-slate-900 border border-slate-800 p-5 rounded-2xl shadow-sm relative overflow-hidden">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2">
+              <span className="p-2 bg-amber-500/10 text-amber-400 rounded-xl border border-amber-500/20">
+                <Sparkles className="w-5 h-5" />
+              </span>
+              <div>
+                <h3 className="text-base font-bold text-white">
+                  Audit & Rekonsiliasi Otomatis Database Keuangan
+                </h3>
+                <p className="text-xs text-slate-400">
+                  Memverifikasi integritas total DP, sisa pelunasan, dan mutasi kas terhadap riwayat transaksi nyata.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3">
+            <button
+              onClick={handleRunAudit}
+              disabled={isAuditing}
+              className="px-4 py-2.5 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 font-bold text-xs rounded-xl shadow-lg flex items-center gap-2 transition-all disabled:opacity-50"
+            >
+              <RefreshCw className={`w-4 h-4 ${isAuditing ? 'animate-spin' : ''}`} />
+              <span>{isAuditing ? 'Sedang Memeriksa & Memperbaiki...' : 'Scan & Perbaiki Database (1-Klik)'}</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Audit Result Notification */}
+        {auditResult && (
+          <div className="mt-4 p-4 bg-slate-950/80 border border-emerald-500/30 rounded-xl space-y-2">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2 text-emerald-400 font-bold text-xs">
+                <CheckCheck className="w-4 h-4" />
+                <span>Hasil Audit ({auditResult.timestamp}): {auditResult.fixedProjectsCount} Project Diperbaiki</span>
+              </div>
+              <button 
+                onClick={() => setAuditResult(null)}
+                className="text-slate-500 hover:text-slate-300 text-xs"
+              >
+                Tutup
+              </button>
+            </div>
+            <div className="text-xs text-slate-300 space-y-1">
+              {auditResult.details.map((detail, idx) => (
+                <div key={idx} className="flex items-start gap-1.5 font-mono text-[11px] text-slate-300">
+                  <span className="text-emerald-400">✓</span>
+                  <span>{detail}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Summary KPI Cards */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+        <div className="bg-slate-900 border border-slate-800 p-4 rounded-xl">
+          <span className="text-[10px] text-slate-500 uppercase font-semibold block">Total Project Terdaftar</span>
+          <span className="text-xl font-extrabold text-white mt-1 block">{projects.length} Project</span>
+          <span className="text-[11px] text-slate-400 mt-0.5 block">{lunasCount} Lunas • {unpaidCount} Belum Lunas</span>
+        </div>
+
+        <div className="bg-slate-900 border border-slate-800 p-4 rounded-xl">
+          <span className="text-[10px] text-slate-500 uppercase font-semibold block">Total Dana Masuk Terverifikasi</span>
+          <span className="text-xl font-extrabold text-emerald-400 mt-1 block font-mono">{formatIDR(totalVerifiedInflow)}</span>
+          <span className="text-[11px] text-slate-400 mt-0.5 block">Akumulasi DP & Pelunasan</span>
+        </div>
+
+        <div className="bg-slate-900 border border-slate-800 p-4 rounded-xl">
+          <span className="text-[10px] text-slate-500 uppercase font-semibold block">Sisa Piutang Tertagih</span>
+          <span className="text-xl font-extrabold text-amber-400 mt-1 block font-mono">{formatIDR(totalRemainingReceivables)}</span>
+          <span className="text-[11px] text-slate-400 mt-0.5 block">Dari {unpaidCount} project aktif</span>
+        </div>
+
+        <div className={`p-4 rounded-xl border ${anomaliesCount > 0 ? 'bg-rose-500/10 border-rose-500/30 text-rose-300' : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'}`}>
+          <span className="text-[10px] uppercase font-semibold block">Status Kesehatan Database</span>
+          <span className="text-xl font-extrabold mt-1 block">
+            {anomaliesCount > 0 ? `${anomaliesCount} Perlu Perhatian` : '100% Sehat & Sinkron'}
+          </span>
+          <span className="text-[11px] mt-0.5 block opacity-80">
+            {anomaliesCount > 0 ? 'Ada nilai tersimpan belum sinkron' : 'Semua transaksi terintegrasi utuh'}
+          </span>
+        </div>
+      </div>
+
+      {/* Filter and Search */}
+      <div className="bg-slate-900 border border-slate-800 p-4 rounded-2xl flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => setFilterStatus('ALL')}
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
+              filterStatus === 'ALL'
+                ? 'bg-amber-500 text-slate-950'
+                : 'bg-slate-950 text-slate-400 hover:text-white border border-slate-800'
+            }`}
+          >
+            Semua ({summaries.length})
+          </button>
+
+          <button
+            onClick={() => setFilterStatus('UNPAID')}
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
+              filterStatus === 'UNPAID'
+                ? 'bg-amber-500 text-slate-950'
+                : 'bg-slate-950 text-slate-400 hover:text-white border border-slate-800'
+            }`}
+          >
+            Belum Lunas ({unpaidCount})
+          </button>
+
+          <button
+            onClick={() => setFilterStatus('LUNAS')}
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
+              filterStatus === 'LUNAS'
+                ? 'bg-amber-500 text-slate-950'
+                : 'bg-slate-950 text-slate-400 hover:text-white border border-slate-800'
+            }`}
+          >
+            Lunas ({lunasCount})
+          </button>
+
+          {anomaliesCount > 0 && (
+            <button
+              onClick={() => setFilterStatus('ANOMALY')}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
+                filterStatus === 'ANOMALY'
+                  ? 'bg-rose-500 text-white'
+                  : 'bg-rose-500/10 text-rose-400 hover:bg-rose-500/20 border border-rose-500/30'
+              }`}
+            >
+              Anomali / Perlu Fix ({anomaliesCount})
+            </button>
+          )}
+        </div>
+
+        <div className="relative min-w-[240px]">
+          <Search className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            placeholder="Cari project / customer..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="w-full pl-9 pr-3 py-1.5 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-500"
+          />
+        </div>
+      </div>
+
+      {/* Projects Audit List */}
+      <div className="space-y-3">
+        {filteredSummaries.map((summary) => {
+          const isExpanded = expandedProjectId === summary.projectId;
+          const isSyncing = syncingProjectId === summary.projectId;
+
+          return (
+            <div
+              key={summary.projectId}
+              className={`bg-slate-900 border rounded-2xl transition-all overflow-hidden ${
+                summary.hasAnomalies
+                  ? 'border-rose-500/40 shadow-rose-950/20 shadow-md'
+                  : 'border-slate-800 hover:border-slate-700'
+              }`}
+            >
+              {/* Summary Row */}
+              <div className="p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                <div className="space-y-1.5 min-w-[280px]">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="font-extrabold text-sm text-white">{summary.projectName}</span>
+                    {summary.hasAnomalies ? (
+                      <span className="px-2 py-0.5 text-[10px] font-bold bg-rose-500/20 text-rose-300 border border-rose-500/30 rounded-full flex items-center gap-1">
+                        <AlertCircle className="w-3 h-3" /> Perlu Sinkron
+                      </span>
+                    ) : summary.isLunas ? (
+                      <span className="px-2 py-0.5 text-[10px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 rounded-full flex items-center gap-1">
+                        <CheckCircle2 className="w-3 h-3" /> 100% Lunas
+                      </span>
+                    ) : summary.totalPaid > 0 ? (
+                      <span className="px-2 py-0.5 text-[10px] font-bold bg-blue-500/10 text-blue-400 border border-blue-500/20 rounded-full flex items-center gap-1">
+                        <Clock className="w-3 h-3" /> DP Sebagian
+                      </span>
+                    ) : (
+                      <span className="px-2 py-0.5 text-[10px] font-medium bg-slate-800 text-slate-400 rounded-full">
+                        Belum Bayar
+                      </span>
+                    )}
+                  </div>
+
+                  <p className="text-xs text-slate-400">
+                    Customer: <span className="text-slate-200 font-semibold">{summary.customerName}</span>
+                  </p>
+
+                  {summary.anomalyReason && (
+                    <p className="text-[11px] text-rose-400 bg-rose-950/40 border border-rose-500/20 px-2.5 py-1 rounded-lg">
+                      ⚠️ {summary.anomalyReason}
+                    </p>
+                  )}
+                </div>
+
+                {/* Financial Metrics Grid */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 bg-slate-950/60 p-3 rounded-xl border border-slate-800/80">
+                  <div>
+                    <span className="text-[10px] text-slate-500 uppercase font-semibold block">Nilai Kontrak</span>
+                    <span className="text-xs font-bold text-white font-mono block mt-0.5">
+                      {formatIDR(summary.totalSellingPrice)}
+                    </span>
+                  </div>
+
+                  <div>
+                    <span className="text-[10px] text-slate-500 uppercase font-semibold block">Total DP Diterima</span>
+                    <span className="text-xs font-bold text-emerald-400 font-mono block mt-0.5">
+                      {formatIDR(summary.totalDPPaid)}
+                    </span>
+                    {summary.dpTransactions.length > 1 && (
+                      <span className="text-[9px] text-slate-400 block font-mono">
+                        ({summary.dpTransactions.length}x tahap)
+                      </span>
+                    )}
+                  </div>
+
+                  <div>
+                    <span className="text-[10px] text-slate-500 uppercase font-semibold block">Total Masuk</span>
+                    <span className="text-xs font-bold text-blue-400 font-mono block mt-0.5">
+                      {formatIDR(summary.totalPaid)}
+                    </span>
+                  </div>
+
+                  <div>
+                    <span className="text-[10px] text-slate-500 uppercase font-semibold block">Sisa Kurang</span>
+                    <span className={`text-xs font-bold font-mono block mt-0.5 ${summary.remainingBalance > 0 ? 'text-amber-400' : 'text-slate-400'}`}>
+                      {formatIDR(summary.remainingBalance)}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Action Buttons */}
+                <div className="flex items-center gap-2 justify-end">
+                  <button
+                    onClick={() => handleSyncSingleProject(summary.projectId)}
+                    disabled={isSyncing}
+                    className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold rounded-xl border border-slate-700 flex items-center gap-1.5 transition-colors disabled:opacity-50"
+                    title="Sinkronkan nilai DP & pelunasan project ini dari riwayat transaksi"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin text-amber-400' : 'text-slate-400'}`} />
+                    <span>{isSyncing ? 'Sinkron...' : 'Sinkronkan'}</span>
+                  </button>
+
+                  <button
+                    onClick={() => setExpandedProjectId(isExpanded ? null : summary.projectId)}
+                    className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold rounded-xl border border-slate-700 flex items-center gap-1.5 transition-colors"
+                  >
+                    <span>{isExpanded ? 'Tutup Rincian' : `Rincian (${summary.allTransactions.length} TX)`}</span>
+                    <ChevronRight className={`w-3.5 h-3.5 transition-transform ${isExpanded ? 'rotate-90' : ''}`} />
+                  </button>
+                </div>
+              </div>
+
+              {/* Expanded Transactions Detail */}
+              {isExpanded && (
+                <div className="bg-slate-950/90 border-t border-slate-800 p-4 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-amber-400 flex items-center gap-1.5">
+                      <FileText className="w-3.5 h-3.5" />
+                      Riwayat Pembayaran & Mutasi Terkait: {summary.projectName}
+                    </span>
+                    <span className="text-[11px] text-slate-400">
+                      Total {summary.allTransactions.length} Transaksi Tercatat
+                    </span>
+                  </div>
+
+                  {summary.allTransactions.length === 0 ? (
+                    <div className="text-xs text-slate-500 py-3 text-center bg-slate-900/50 rounded-xl border border-slate-800">
+                      Belum ada mutasi keuangan tersambung untuk project ini.
+                    </div>
+                  ) : (
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left text-xs">
+                        <thead>
+                          <tr className="text-slate-400 border-b border-slate-800 text-[11px] uppercase">
+                            <th className="p-2">Tanggal</th>
+                            <th className="p-2">Kategori / Tipe</th>
+                            <th className="p-2">Keterangan</th>
+                            <th className="p-2">Rekening</th>
+                            <th className="p-2 text-right">Nominal</th>
+                            <th className="p-2 text-center">Status</th>
+                            {onOpenEditTx && <th className="p-2 text-right">Aksi</th>}
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-800/60 font-mono">
+                          {summary.allTransactions.map((tx, idx) => {
+                            const isIncome = tx.type === 'INCOME_DP' || tx.type === 'INCOME_PELUNASAN' || (tx.category && tx.category.toLowerCase().includes('dp'));
+                            return (
+                              <tr key={tx.id || idx} className="hover:bg-slate-900/50">
+                                <td className="p-2 text-slate-300">{tx.date}</td>
+                                <td className="p-2 text-white font-sans">
+                                  <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                                    tx.type === 'INCOME_DP' ? 'bg-emerald-500/20 text-emerald-300' :
+                                    tx.type === 'INCOME_PELUNASAN' ? 'bg-blue-500/20 text-blue-300' :
+                                    'bg-slate-800 text-slate-300'
+                                  }`}>
+                                    {tx.category || tx.type}
+                                  </span>
+                                </td>
+                                <td className="p-2 text-slate-300 font-sans">{tx.notes || '-'}</td>
+                                <td className="p-2 text-slate-400 font-sans">{tx.account}</td>
+                                <td className={`p-2 text-right font-bold ${isIncome ? 'text-emerald-400' : 'text-rose-400'}`}>
+                                  {formatIDR(tx.amount)}
+                                </td>
+                                <td className="p-2 text-center font-sans">
+                                  <span className="text-[10px] text-emerald-400 bg-emerald-500/10 px-1.5 py-0.5 rounded">
+                                    {tx.paymentStatus || 'Lunas'}
+                                  </span>
+                                </td>
+                                {onOpenEditTx && (
+                                  <td className="p-2 text-right font-sans">
+                                    <button
+                                      onClick={() => onOpenEditTx(tx)}
+                                      className="p-1 hover:bg-slate-800 text-slate-400 hover:text-amber-400 rounded transition-colors"
+                                      title="Edit nominal transaksi ini jika ada salah ketik"
+                                    >
+                                      <Edit3 className="w-3.5 h-3.5" />
+                                    </button>
+                                  </td>
+                                )}
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          );
+        })}
       </div>
     </div>
   );
