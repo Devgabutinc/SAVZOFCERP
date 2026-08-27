@@ -47,16 +47,33 @@ export const InvoiceModule: React.FC = () => {
     doc.text(`No Invoice: ${invNo}`, 110, 23);
 
     // Bill To
+    let currentY = 46;
     doc.setTextColor(30, 41, 59);
     doc.setFontSize(11);
     doc.setFont('helvetica', 'bold');
-    doc.text(`NAMA PROJECT: ${summary.projectName}`, 15, 45);
+    const projNameLines = doc.splitTextToSize(`NAMA PROJECT: ${summary.projectName}`, 180);
+    doc.text(projNameLines, 15, currentY);
+    currentY += (projNameLines.length * 5) + 2;
 
-    doc.setFontSize(10);
+    doc.setFontSize(9.5);
     doc.setFont('helvetica', 'normal');
-    doc.text(`Customer: ${summary.customerName} (${p.companyName || '-'})`, 15, 52);
-    doc.text(`Telepon: ${p.customerPhone || '-'}`, 15, 58);
-    doc.text(`Alamat: ${p.address || '-'}`, 15, 64);
+    const custText = `Customer: ${summary.customerName} (${p.companyName || '-'})`;
+    const custLines = doc.splitTextToSize(custText, 180);
+    doc.text(custLines, 15, currentY);
+    currentY += (custLines.length * 4.8);
+
+    if (p.customerPhone && p.customerPhone !== '-') {
+      doc.text(`Telepon: ${p.customerPhone}`, 15, currentY);
+      currentY += 5;
+    }
+
+    if (p.address && p.address.trim() && p.address !== '-') {
+      const addrLines = doc.splitTextToSize(`Alamat: ${p.address}`, 180);
+      doc.text(addrLines, 15, currentY);
+      currentY += (addrLines.length * 4.8) + 2;
+    } else {
+      currentY += 2;
+    }
 
     // Amount Summary Box
     const totalSelling = summary.totalSellingPrice;
@@ -66,18 +83,19 @@ export const InvoiceModule: React.FC = () => {
     // Dynamic height based on DP history count
     const dpList = summary.dpTransactions;
     const boxHeight = type === 'FINAL' && dpList.length > 1 ? 55 + (dpList.length * 5) : 45;
+    const boxStartY = currentY + 3;
 
     doc.setFillColor(241, 245, 249);
-    doc.rect(15, 75, 180, boxHeight, 'F');
+    doc.rect(15, boxStartY, 180, boxHeight, 'F');
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(11);
-    doc.text('Rincian Tagihan Invoice:', 20, 84);
+    doc.text('Rincian Tagihan Invoice:', 20, boxStartY + 9);
 
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(10);
-    doc.text(`Total Penawaran Project: ${new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(totalSelling)}`, 20, 92);
+    doc.text(`Total Penawaran Project: ${new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(totalSelling)}`, 20, boxStartY + 17);
 
-    let curY = 99;
+    let curY = boxStartY + 24;
     if (type === 'DP') {
       const amountToPay = totalDPPaid > 0 ? totalDPPaid : Math.round(totalSelling * 0.5);
       doc.text(`Target DP Pembayaran: ${new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(amountToPay)}`, 20, curY);
@@ -115,7 +133,7 @@ export const InvoiceModule: React.FC = () => {
       doc.text(`Status: ${summary.isLunas ? 'SUDAH LUNAS 100%' : (totalDPPaid > 0 ? 'SISA PELUNASAN TERTAGIH' : 'BELUM DIBAYAR')}`, 20, curY);
     }
 
-    const bankStartY = 75 + boxHeight + 10;
+    const bankStartY = boxStartY + boxHeight + 10;
 
     // Bank Accounts
     doc.setFontSize(10);

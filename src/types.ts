@@ -11,6 +11,9 @@ export interface CompanyProfile {
   signatureTitle?: string;
   bankDetails?: string;
   pdfFooterText?: string;
+  quotationTerms?: string; // Syarat & Ketentuan Berlaku di PDF Penawaran / Quotation
+  invoiceTerms?: string;   // Catatan & Ketentuan Pembayaran di Invoice
+  spkTerms?: string;       // Catatan Kerja & Standar QC di SPK
 }
 
 export interface ChatMessage {

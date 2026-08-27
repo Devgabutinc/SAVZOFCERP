@@ -386,28 +386,53 @@ export const QuotationModule: React.FC<{ onNavigateToSO?: () => void }> = ({ onN
     doc.text(`No: ${proj.quotationNo}`, 120, 23);
 
     // Project & Customer Info Box
+    let currentY = 46;
     doc.setTextColor(30, 41, 59);
     doc.setFontSize(11);
     doc.setFont('helvetica', 'bold');
-    doc.text(`Nama Project: ${proj.projectName}`, 15, 45);
+    const projNameLines = doc.splitTextToSize(`Nama Project: ${proj.projectName}`, 180);
+    doc.text(projNameLines, 15, currentY);
+    currentY += (projNameLines.length * 5) + 2;
 
     // Calculate valid until date (14 days)
     const createdDate = proj.date ? new Date(proj.date) : new Date();
     const validUntilDate = new Date(createdDate.getTime() + 14 * 86400000).toISOString().split('T')[0];
 
-    doc.setFontSize(9.5);
+    doc.setFontSize(9);
     doc.setFont('helvetica', 'normal');
-    doc.text(`Tanggal: ${proj.date || '-'}`, 15, 52);
-    doc.text(`Berlaku s/d: ${validUntilDate} (14 Hari)`, 115, 52);
+    
+    // Row 1: Tanggal & Validitas
+    doc.text(`Tanggal: ${proj.date || '-'}`, 15, currentY);
+    doc.text(`Berlaku s/d: ${validUntilDate} (14 Hari)`, 115, currentY);
+    currentY += 5.5;
 
-    doc.text(`Customer: ${proj.customerName || '-'} (${proj.companyName || '-'})`, 15, 58);
-    doc.text(`Telepon: ${proj.customerPhone || '-'}`, 115, 58);
+    // Row 2: Customer & Telepon
+    const custText = `Customer: ${proj.customerName || '-'}${proj.companyName && proj.companyName !== '-' ? ` (${proj.companyName})` : ''}`;
+    const custLines = doc.splitTextToSize(custText, 95);
+    doc.text(custLines, 15, currentY);
+    doc.text(`Telepon: ${proj.customerPhone || '-'}`, 115, currentY);
+    currentY += Math.max(custLines.length * 4.8, 5.5);
 
-    doc.text(`Alamat: ${proj.address || '-'}`, 15, 64);
-    doc.text(`Referensi: ${proj.reference || '-'}`, 115, 64);
+    // Row 3: Referensi & Sales Rep
+    if (proj.reference || proj.salesRep) {
+      doc.text(`Referensi: ${proj.reference || '-'}`, 15, currentY);
+      if (proj.salesRep) {
+        doc.text(`Sales Rep: ${proj.salesRep}`, 115, currentY);
+      }
+      currentY += 5.5;
+    }
+
+    // Row 4: Alamat (Clean full width text block, wrapped up to 180mm to avoid collision)
+    if (proj.address && proj.address.trim() && proj.address !== '-') {
+      const addrLines = doc.splitTextToSize(`Alamat: ${proj.address}`, 180);
+      doc.text(addrLines, 15, currentY);
+      currentY += (addrLines.length * 4.8) + 2;
+    } else {
+      currentY += 2;
+    }
 
     // Items Table Header
-    let y = 74;
+    let y = currentY + 3;
     doc.setFillColor(241, 245, 249);
     doc.rect(15, y, 180, 8, 'F');
     doc.setFont('helvetica', 'bold');
@@ -417,9 +442,9 @@ export const QuotationModule: React.FC<{ onNavigateToSO?: () => void }> = ({ onN
     doc.text('Harga Satuan', 135, y + 5.5);
     doc.text('Total', 170, y + 5.5);
 
-    y += 14;
+    y += 13;
     proj.items.forEach((item) => {
-      if (y > 250) {
+      if (y > 245) {
         doc.addPage();
         y = 20;
       }
@@ -429,36 +454,42 @@ export const QuotationModule: React.FC<{ onNavigateToSO?: () => void }> = ({ onN
       doc.text(item.productName, 18, y);
       
       doc.setFont('helvetica', 'normal');
-      doc.setFontSize(9);
+      doc.setFontSize(8.5);
       const matStr = item.material || '-';
       const colorStr = item.color ? ` | Warna: ${item.color}` : '';
       const furingStr = item.furing ? ' | (Ada Furing)' : '';
       const sablonStr = item.sablonType || 'Tanpa Sablon';
       const bordirStr = item.embroideryType || 'Tanpa Bordir';
-      doc.text(`Bahan: ${matStr}${colorStr}${furingStr} | Sablon: ${sablonStr} | Bordir: ${bordirStr}`, 18, y + 5);
+      const specText = `Bahan: ${matStr}${colorStr}${furingStr} | Sablon: ${sablonStr} | Bordir: ${bordirStr}`;
+      const specLines = doc.splitTextToSize(specText, 92);
+      doc.text(specLines, 18, y + 4.5);
       
       const sizeStr = Object.entries(item.sizes || {})
         .filter(([_, q]) => Number(q) > 0)
         .map(([s, q]) => `${s}:${q}`)
         .join(', ');
-      doc.text(`Ukuran: ${sizeStr || 'Free Size'}`, 18, y + 10);
+      const sizeLines = doc.splitTextToSize(`Ukuran: ${sizeStr || 'Free Size'}`, 92);
+      const sizeOffsetY = 4.5 + (specLines.length * 4.2);
+      doc.text(sizeLines, 18, y + sizeOffsetY);
 
+      doc.setFontSize(9);
       doc.text(`${item.qty} pcs`, 115, y);
       doc.text(formatIDR(item.unitPrice), 135, y);
       doc.setFont('helvetica', 'bold');
       doc.text(formatIDR(item.totalPrice), 170, y);
 
-      y += 18;
+      const totalItemHeight = Math.max(16, sizeOffsetY + (sizeLines.length * 4.2) + 3);
+      y += totalItemHeight;
     });
 
     // Total Line
-    if (y > 250) {
+    if (y > 240) {
       doc.addPage();
       y = 20;
     }
     doc.setLineWidth(0.5);
     doc.line(15, y, 195, y);
-    y += 8;
+    y += 7;
 
     doc.setFontSize(11);
     doc.setFont('helvetica', 'bold');
@@ -467,16 +498,20 @@ export const QuotationModule: React.FC<{ onNavigateToSO?: () => void }> = ({ onN
     doc.text(formatIDR(proj.totalSellingPrice), 145, y);
     doc.setTextColor(30, 41, 59);
 
-    // Bank Account Info Box
-    y += 12;
-    if (y > 220) {
+    // Bank Account Info Box (Dynamic from DB)
+    y += 10;
+    const rawBankDetails = profile.bankDetails || '• BANK SMBC: 90130469806 a.n. FAKHRI SABILLA ARBY\n• DANA: 082111321173 a.n. FAKHRI SABILLA ARBY';
+    const bankLines = rawBankDetails.split('\n').filter(l => l.trim().length > 0);
+    const bankBoxHeight = 12 + (bankLines.length * 5.2);
+
+    if (y + bankBoxHeight > 275) {
       doc.addPage();
       y = 20;
     }
 
     doc.setFillColor(248, 250, 252);
     doc.setDrawColor(226, 232, 240);
-    doc.roundedRect(15, y, 180, 28, 2, 2, 'FD');
+    doc.roundedRect(15, y, 180, bankBoxHeight, 2, 2, 'FD');
 
     doc.setFontSize(9.5);
     doc.setFont('helvetica', 'bold');
@@ -485,21 +520,39 @@ export const QuotationModule: React.FC<{ onNavigateToSO?: () => void }> = ({ onN
 
     doc.setFontSize(8.5);
     doc.setFont('helvetica', 'normal');
-    doc.text('• BANK SMBC: 90130469806  a.n. FAKHRI SABILLA ARBY', 20, y + 12);
-    doc.text('• DANA: 082111321173  a.n. FAKHRI SABILLA ARBY', 20, y + 17);
-    doc.text('• BANK SEABANK: 901091765539  a.n. FAKHRI SABILLA ARBY', 20, y + 22);
+    bankLines.forEach((bLine, bIdx) => {
+      doc.text(bLine.trim(), 20, y + 11.5 + (bIdx * 5.2));
+    });
 
-    y += 33;
+    y += bankBoxHeight + 6;
 
-    // Terms & Conditions Box
-    if (y > 220) {
+    // Terms & Conditions Box (Dynamic from DB / Settings)
+    const rawTerms = profile.quotationTerms || `1. Quotation berlaku 14 hari dari tanggal diterbitkan.
+2. DP minimal 50% setelah quotation disetujui untuk memulai proses produksi.
+3. Mohon periksa jumlah & spesifikasi pesanan Anda sesuai dengan pembayaran.
+4. Setelah pembayaran, harap konfirmasi ke admin untuk memproses pesanan. Terima kasih!`;
+
+    const termInputLines = rawTerms.split('\n').filter(l => l.trim().length > 0);
+    const wrappedTermLines: string[] = [];
+    termInputLines.forEach(tLine => {
+      const split = doc.splitTextToSize(tLine.trim(), 170);
+      if (Array.isArray(split)) {
+        wrappedTermLines.push(...split);
+      } else {
+        wrappedTermLines.push(split);
+      }
+    });
+
+    const termsBoxHeight = 12 + (wrappedTermLines.length * 4.8);
+
+    if (y + termsBoxHeight > 275) {
       doc.addPage();
       y = 20;
     }
 
     doc.setFillColor(254, 243, 199); // light amber
     doc.setDrawColor(251, 191, 36);
-    doc.roundedRect(15, y, 180, 32, 2, 2, 'FD');
+    doc.roundedRect(15, y, 180, termsBoxHeight, 2, 2, 'FD');
 
     doc.setFontSize(9.5);
     doc.setFont('helvetica', 'bold');
@@ -509,12 +562,11 @@ export const QuotationModule: React.FC<{ onNavigateToSO?: () => void }> = ({ onN
     doc.setFontSize(8.5);
     doc.setFont('helvetica', 'normal');
     doc.setTextColor(30, 41, 59);
-    doc.text('1. Quotation berlaku 14 hari dari tanggal diterbitkan.', 20, y + 12);
-    doc.text('2. DP minimal 50% setelah quotation disetujui untuk memulai proses produksi.', 20, y + 17);
-    doc.text('3. Mohon periksa jumlah & spesifikasi pesanan Anda sesuai dengan pembayaran.', 20, y + 22);
-    doc.text('4. Setelah pembayaran, harap konfirmasi ke admin untuk memproses pesanan. Terima kasih!', 20, y + 27);
+    wrappedTermLines.forEach((wLine, wIdx) => {
+      doc.text(wLine, 20, y + 11.5 + (wIdx * 4.8));
+    });
 
-    y += 38;
+    y += termsBoxHeight + 8;
 
     // Render Digital Signature / TTD Block
     y = renderPdfSignatureBlock(doc, profile, y, { titleText: 'Hormat Kami,' });

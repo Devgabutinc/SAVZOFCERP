@@ -48,20 +48,39 @@ export const SalesOrderModule: React.FC<{ onNavigate: (tab: any) => void }> = ({
     doc.text(`No SO: ${p.salesOrderNo || 'SO-PENDING'}`, 125, 23);
 
     // Bill To & Project Info
+    let currentY = 46;
     doc.setTextColor(30, 41, 59);
     doc.setFontSize(11);
     doc.setFont('helvetica', 'bold');
-    doc.text(`NAMA PROJECT: ${p.projectName}`, 15, 45);
+    const projNameLines = doc.splitTextToSize(`NAMA PROJECT: ${p.projectName}`, 180);
+    doc.text(projNameLines, 15, currentY);
+    currentY += (projNameLines.length * 5) + 2;
 
-    doc.setFontSize(9.5);
+    doc.setFontSize(9);
     doc.setFont('helvetica', 'normal');
-    doc.text(`Tanggal Deal: ${p.date || '-'}`, 15, 52);
-    doc.text(`Customer: ${p.customerName} (${p.companyName || '-'})`, 15, 58);
-    doc.text(`Telepon: ${p.customerPhone || '-'}`, 15, 64);
-    doc.text(`Alamat: ${p.address || '-'}`, 15, 70);
+    doc.text(`Tanggal Deal: ${p.date || '-'}`, 15, currentY);
+    currentY += 5.5;
+
+    const custText = `Customer: ${p.customerName || '-'}${p.companyName && p.companyName !== '-' ? ` (${p.companyName})` : ''}`;
+    const custLines = doc.splitTextToSize(custText, 180);
+    doc.text(custLines, 15, currentY);
+    currentY += (custLines.length * 4.8);
+
+    if (p.customerPhone && p.customerPhone !== '-') {
+      doc.text(`Telepon: ${p.customerPhone}`, 15, currentY);
+      currentY += 5;
+    }
+
+    if (p.address && p.address.trim() && p.address !== '-') {
+      const addrLines = doc.splitTextToSize(`Alamat: ${p.address}`, 180);
+      doc.text(addrLines, 15, currentY);
+      currentY += (addrLines.length * 4.8) + 2;
+    } else {
+      currentY += 2;
+    }
 
     // Items Table Header
-    let y = 78;
+    let y = currentY + 3;
     doc.setFillColor(241, 245, 249);
     doc.rect(15, y, 180, 8, 'F');
     doc.setFont('helvetica', 'bold');
