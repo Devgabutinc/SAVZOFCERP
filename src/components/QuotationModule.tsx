@@ -26,6 +26,7 @@ import {
 import { jsPDF } from 'jspdf';
 import { getCompanyProfile } from '../utils/companyProfile';
 import { renderPdfSignatureBlock } from '../utils/pdfSignature';
+import { measureRichTextBlockHeight, renderRichTextBlock } from '../utils/richTextFormatter';
 
 const STANDARD_SIZES = ['S', 'M', 'L', 'XL', 'XXL', '3XL', '4XL', '5XL'];
 
@@ -526,24 +527,14 @@ export const QuotationModule: React.FC<{ onNavigateToSO?: () => void }> = ({ onN
 
     y += bankBoxHeight + 6;
 
-    // Terms & Conditions Box (Dynamic from DB / Settings)
-    const rawTerms = profile.quotationTerms || `1. Quotation berlaku 14 hari dari tanggal diterbitkan.
-2. DP minimal 50% setelah quotation disetujui untuk memulai proses produksi.
-3. Mohon periksa jumlah & spesifikasi pesanan Anda sesuai dengan pembayaran.
+    // Terms & Conditions Box (Dynamic from DB / Settings with Rich Text: Bold, Italic, Underline, Numbers, Bullets)
+    const rawTerms = profile.quotationTerms || `1. Quotation berlaku **14 hari** dari tanggal diterbitkan.
+2. DP minimal **50%** setelah quotation disetujui untuk memulai proses produksi.
+3. Mohon periksa _jumlah & spesifikasi_ pesanan Anda sesuai dengan invoice penawaran.
 4. Setelah pembayaran, harap konfirmasi ke admin untuk memproses pesanan. Terima kasih!`;
 
-    const termInputLines = rawTerms.split('\n').filter(l => l.trim().length > 0);
-    const wrappedTermLines: string[] = [];
-    termInputLines.forEach(tLine => {
-      const split = doc.splitTextToSize(tLine.trim(), 170);
-      if (Array.isArray(split)) {
-        wrappedTermLines.push(...split);
-      } else {
-        wrappedTermLines.push(split);
-      }
-    });
-
-    const termsBoxHeight = 12 + (wrappedTermLines.length * 4.8);
+    const contentHeight = measureRichTextBlockHeight(doc, rawTerms, 170, 8.5, 4.8);
+    const termsBoxHeight = 11 + contentHeight;
 
     if (y + termsBoxHeight > 275) {
       doc.addPage();
@@ -559,12 +550,8 @@ export const QuotationModule: React.FC<{ onNavigateToSO?: () => void }> = ({ onN
     doc.setTextColor(180, 83, 9);
     doc.text('SYARAT & KETENTUAN BERLAKU:', 20, y + 6);
 
-    doc.setFontSize(8.5);
-    doc.setFont('helvetica', 'normal');
-    doc.setTextColor(30, 41, 59);
-    wrappedTermLines.forEach((wLine, wIdx) => {
-      doc.text(wLine, 20, y + 11.5 + (wIdx * 4.8));
-    });
+    // Render Rich text inside the amber box
+    renderRichTextBlock(doc, rawTerms, 20, y + 11.5, 170, 8.5, 4.8);
 
     y += termsBoxHeight + 8;
 

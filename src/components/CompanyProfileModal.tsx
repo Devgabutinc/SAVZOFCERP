@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { CompanyProfile } from '../types';
 import { 
   getCompanyProfile, 
@@ -9,6 +9,7 @@ import {
   DEFAULT_INVOICE_TERMS,
   DEFAULT_SPK_TERMS
 } from '../utils/companyProfile';
+import { RichTextRenderer } from '../utils/richTextFormatter';
 import { useERP } from '../context/ERPContext';
 import { 
   Building2, 
@@ -30,8 +31,47 @@ import {
   Check,
   ShieldCheck,
   AlertCircle,
-  HelpCircle
+  HelpCircle,
+  Bold,
+  Italic,
+  Underline,
+  Strikethrough,
+  ListOrdered,
+  List,
+  Wand2,
+  Info
 } from 'lucide-react';
+
+const PRESET_QUOTATION_TEMPLATES = [
+  {
+    name: 'Standar DP 50%',
+    text: `1. Quotation berlaku **14 hari** dari tanggal diterbitkan.
+2. DP minimal **50%** setelah quotation disetujui untuk memulai proses produksi.
+3. Mohon periksa _jumlah & spesifikasi_ pesanan Anda sesuai dengan invoice penawaran.
+4. Setelah pembayaran, harap konfirmasi ke admin untuk memproses pesanan. Terima kasih!`
+  },
+  {
+    name: 'Garansi & Standar QC',
+    text: `1. Penawaran harga berlaku selama **14 hari kerja**.
+2. Pembayaran uang muka (**DP 50%**) wajib diselesaikan sebelum masuk antrean pola & potong.
+3. <u>Garansi Perbaikan/Retur</u> berlaku **3x24 jam** sejak pesanan diterima jika terdapat cacat jahitan/sablon.
+4. Estimasi pengerjaan dihitung sejak file desain & ukuran final disetujui.`
+  },
+  {
+    name: 'Format Bullet Point (Poin)',
+    text: `• Quotation resmi dari **savz.ofc** berlaku selama **14 hari**.
+• Produksi diproses setelah **DP minimal 50%** dan approval mockup desain.
+• Toleransi ukuran pola konveksi **±1-2 cm** sesuai standar industri apparel.
+• Pelunasan diselesaikan saat pesanan selesai sebelum pengiriman / pengambilan di workshop.`
+  },
+  {
+    name: 'Produksi Kilat / Urgent',
+    text: `1. Quotation berlaku **3 hari** untuk mengunci slot jadwal produksi kilat.
+2. Pembayaran DP **70%** atau **Lunas 100%** sebelum proses potong kain.
+3. Mock-up desain bersifat **FINAL** dan tidak dapat direvisi saat produksi berjalan.
+4. Pengiriman dilakukan via kurir instan / ekspedisi kilat sesuai kesepakatan.`
+  }
+];
 
 interface CompanyProfileModalProps {
   isOpen: boolean;
@@ -48,6 +88,95 @@ export const CompanyProfileModal: React.FC<CompanyProfileModalProps> = ({ isOpen
   const [logoPreview, setLogoPreview] = useState<string>(profile.logoUrl);
   const [signaturePreview, setSignaturePreview] = useState<string>(profile.signatureUrl || '');
   const [activeTab, setActiveTab] = useState<'profil' | 'syarat' | 'rekening'>('profil');
+
+  const quotationTextareaRef = useRef<HTMLTextAreaElement | null>(null);
+
+  const applyFormatting = (tagType: 'bold' | 'italic' | 'underline' | 'strike') => {
+    const textarea = quotationTextareaRef.current;
+    if (!textarea) return;
+
+    const start = textarea.selectionStart;
+    const end = textarea.selectionEnd;
+    const currentText = profile.quotationTerms || '';
+    const selectedText = currentText.substring(start, end);
+
+    let prefix = '';
+    let suffix = '';
+    let fallback = '';
+
+    switch (tagType) {
+      case 'bold':
+        prefix = '**';
+        suffix = '**';
+        fallback = 'teks tebal';
+        break;
+      case 'italic':
+        prefix = '*';
+        suffix = '*';
+        fallback = 'teks miring';
+        break;
+      case 'underline':
+        prefix = '<u>';
+        suffix = '</u>';
+        fallback = 'garis bawah';
+        break;
+      case 'strike':
+        prefix = '~~';
+        suffix = '~~';
+        fallback = 'teks dicoret';
+        break;
+    }
+
+    let newText = '';
+    let newCursorStart = start;
+    let newCursorEnd = end;
+
+    if (selectedText.length > 0) {
+      newText = currentText.substring(0, start) + prefix + selectedText + suffix + currentText.substring(end);
+      newCursorStart = start + prefix.length;
+      newCursorEnd = end + prefix.length;
+    } else {
+      newText = currentText.substring(0, start) + prefix + fallback + suffix + currentText.substring(end);
+      newCursorStart = start + prefix.length;
+      newCursorEnd = newCursorStart + fallback.length;
+    }
+
+    setProfile(prev => ({ ...prev, quotationTerms: newText }));
+
+    setTimeout(() => {
+      textarea.focus();
+      textarea.setSelectionRange(newCursorStart, newCursorEnd);
+    }, 50);
+  };
+
+  const applyList = (type: 'number' | 'bullet') => {
+    const textarea = quotationTextareaRef.current;
+    if (!textarea) return;
+
+    const start = textarea.selectionStart;
+    const end = textarea.selectionEnd;
+    const currentText = profile.quotationTerms || '';
+    const selectedText = currentText.substring(start, end);
+
+    let newText = '';
+    if (selectedText.length > 0) {
+      const lines = selectedText.split('\n');
+      const formattedLines = lines.map((line, idx) => {
+        const clean = line.replace(/^(\d+[\.\)]|[•\-\*])\s*/, '');
+        return type === 'number' ? `${idx + 1}. ${clean}` : `• ${clean}`;
+      });
+      newText = currentText.substring(0, start) + formattedLines.join('\n') + currentText.substring(end);
+    } else {
+      const prefix = type === 'number' ? '1. ' : '• ';
+      newText = currentText.substring(0, start) + prefix + currentText.substring(end);
+    }
+
+    setProfile(prev => ({ ...prev, quotationTerms: newText }));
+
+    setTimeout(() => {
+      textarea.focus();
+    }, 50);
+  };
 
   useEffect(() => {
     if (isOpen) {
@@ -459,21 +588,52 @@ export const CompanyProfileModal: React.FC<CompanyProfileModalProps> = ({ isOpen
               <div className="p-4 bg-amber-500/10 border border-amber-500/30 rounded-2xl flex items-start gap-3">
                 <ShieldCheck className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
                 <div className="space-y-1">
-                  <h4 className="text-sm font-bold text-amber-300">
-                    Syarat & Ketentuan Berlaku Dokumen Penawaran (Quotation PDF)
+                  <h4 className="text-sm font-bold text-amber-300 flex items-center gap-2">
+                    <span>Syarat & Ketentuan Berlaku Dokumen Penawaran (Quotation PDF)</span>
+                    <span className="text-[10px] px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 font-mono">
+                      Mendukung Format Tebal, Miring, Garis Bawah, Poin & Angka
+                    </span>
                   </h4>
                   <p className="text-xs text-amber-200/80 leading-relaxed">
-                    Setiap baris yang Anda tulis di bawah ini akan dicetak otomatis dalam kotak kuning <strong>"SYARAT & KETENTUAN BERLAKU"</strong> di lembar PDF Quotation / Penawaran. Perubahan disimpan langsung ke Cloud Database Firestore dan otomatis sinkron di semua HP dan komputer.
+                    Setiap teks dan format (tebal, miring, garis bawah, angka, atau poin) akan dicetak rapi secara otomatis dalam kotak kuning <strong>"SYARAT & KETENTUAN BERLAKU"</strong> di lembar PDF Quotation. Perubahan disimpan langsung ke Cloud Database Firestore.
                   </p>
                 </div>
               </div>
 
-              {/* Quotation T&C Editor */}
-              <div className="space-y-3">
+              {/* Template Presets Quick Buttons */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-slate-300 uppercase tracking-wider flex items-center gap-1.5">
+                    <Wand2 className="w-4 h-4 text-amber-400" />
+                    Pilihan Cepat Template Siap Pakai:
+                  </span>
+                  <span className="text-[11px] text-slate-500">Klik untuk menerapkan template</span>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {PRESET_QUOTATION_TEMPLATES.map((tmpl, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => setProfile(p => ({ ...p, quotationTerms: tmpl.text }))}
+                      className="p-2.5 rounded-xl text-left bg-slate-950 border border-slate-800 hover:border-amber-500/50 hover:bg-slate-900 transition group"
+                    >
+                      <div className="text-xs font-bold text-slate-200 group-hover:text-amber-400">
+                        {tmpl.name}
+                      </div>
+                      <div className="text-[10px] text-slate-500 line-clamp-1 mt-0.5">
+                        {tmpl.text.split('\n')[0]}
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Quotation T&C Editor with Formatting Toolbar */}
+              <div className="space-y-2">
                 <div className="flex items-center justify-between">
                   <label className="text-xs font-bold text-slate-200 uppercase tracking-wider flex items-center gap-1.5">
                     <FileText className="w-4 h-4 text-amber-400" />
-                    Teks Syarat & Ketentuan Quotation (Per Baris)
+                    Editor Syarat & Ketentuan Quotation
                   </label>
                   <button
                     type="button"
@@ -484,35 +644,117 @@ export const CompanyProfileModal: React.FC<CompanyProfileModalProps> = ({ isOpen
                   </button>
                 </div>
 
+                {/* Toolbar */}
+                <div className="flex flex-wrap items-center gap-1.5 p-2 bg-slate-950 border border-slate-800 rounded-t-xl">
+                  {/* Bold */}
+                  <button
+                    type="button"
+                    onClick={() => applyFormatting('bold')}
+                    title="Tebal / Bold (**teks**)"
+                    className="p-2 rounded-lg bg-slate-900 hover:bg-amber-500/20 text-slate-300 hover:text-amber-400 border border-slate-800 hover:border-amber-500/40 text-xs font-bold flex items-center gap-1 transition"
+                  >
+                    <Bold className="w-3.5 h-3.5" />
+                    <span className="text-[11px]">Tebal</span>
+                  </button>
+
+                  {/* Italic */}
+                  <button
+                    type="button"
+                    onClick={() => applyFormatting('italic')}
+                    title="Miring / Italic (*teks*)"
+                    className="p-2 rounded-lg bg-slate-900 hover:bg-amber-500/20 text-slate-300 hover:text-amber-400 border border-slate-800 hover:border-amber-500/40 text-xs italic flex items-center gap-1 transition"
+                  >
+                    <Italic className="w-3.5 h-3.5" />
+                    <span className="text-[11px]">Miring</span>
+                  </button>
+
+                  {/* Underline */}
+                  <button
+                    type="button"
+                    onClick={() => applyFormatting('underline')}
+                    title="Garis Bawah / Underline (<u>teks</u>)"
+                    className="p-2 rounded-lg bg-slate-900 hover:bg-amber-500/20 text-slate-300 hover:text-amber-400 border border-slate-800 hover:border-amber-500/40 text-xs underline flex items-center gap-1 transition"
+                  >
+                    <Underline className="w-3.5 h-3.5" />
+                    <span className="text-[11px]">Garis Bawah</span>
+                  </button>
+
+                  {/* Strikethrough */}
+                  <button
+                    type="button"
+                    onClick={() => applyFormatting('strike')}
+                    title="Coret / Strikethrough (~~teks~~)"
+                    className="p-2 rounded-lg bg-slate-900 hover:bg-amber-500/20 text-slate-300 hover:text-amber-400 border border-slate-800 hover:border-amber-500/40 text-xs line-through flex items-center gap-1 transition"
+                  >
+                    <Strikethrough className="w-3.5 h-3.5" />
+                    <span className="text-[11px]">Coret</span>
+                  </button>
+
+                  <div className="w-px h-5 bg-slate-800 mx-1" />
+
+                  {/* Numbering */}
+                  <button
+                    type="button"
+                    onClick={() => applyList('number')}
+                    title="Daftar Angka (1. 2. 3.)"
+                    className="p-2 rounded-lg bg-slate-900 hover:bg-amber-500/20 text-slate-300 hover:text-amber-400 border border-slate-800 hover:border-amber-500/40 text-xs font-semibold flex items-center gap-1 transition"
+                  >
+                    <ListOrdered className="w-3.5 h-3.5" />
+                    <span className="text-[11px]">Nomor (1. 2.)</span>
+                  </button>
+
+                  {/* Bullet */}
+                  <button
+                    type="button"
+                    onClick={() => applyList('bullet')}
+                    title="Poin Bulat (•)"
+                    className="p-2 rounded-lg bg-slate-900 hover:bg-amber-500/20 text-slate-300 hover:text-amber-400 border border-slate-800 hover:border-amber-500/40 text-xs font-semibold flex items-center gap-1 transition"
+                  >
+                    <List className="w-3.5 h-3.5" />
+                    <span className="text-[11px]">Poin (•)</span>
+                  </button>
+
+                  <div className="ml-auto hidden sm:flex items-center gap-1 text-[11px] text-slate-500">
+                    <Info className="w-3.5 h-3.5 text-slate-400" />
+                    <span>Sorot teks & klik tombol untuk format</span>
+                  </div>
+                </div>
+
                 <div className="relative">
                   <textarea
-                    rows={6}
+                    ref={quotationTextareaRef}
+                    rows={7}
                     value={profile.quotationTerms || ''}
                     onChange={e => setProfile({ ...profile, quotationTerms: e.target.value })}
-                    placeholder="Tuliskan nomor dan butir syarat & ketentuan per baris..."
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3.5 text-sm text-white focus:outline-none focus:border-amber-500/50 font-mono leading-relaxed shadow-inner"
+                    placeholder="Tuliskan nomor atau poin syarat & ketentuan. Gunakan tombol di atas untuk membuat teks Tebal, Miring, atau Garis Bawah..."
+                    className="w-full bg-slate-950 border border-t-0 border-slate-800 rounded-b-xl p-3.5 text-sm text-white focus:outline-none focus:border-amber-500/50 font-mono leading-relaxed shadow-inner"
                   />
+                </div>
+
+                {/* Cheat Sheet Helper */}
+                <div className="flex flex-wrap gap-3 py-1 text-[11px] text-slate-400">
+                  <span><strong>Format Tag:</strong></span>
+                  <span className="font-mono bg-slate-950 px-1.5 py-0.5 rounded border border-slate-800">**tebal**</span>
+                  <span className="font-mono bg-slate-950 px-1.5 py-0.5 rounded border border-slate-800">*miring*</span>
+                  <span className="font-mono bg-slate-950 px-1.5 py-0.5 rounded border border-slate-800">&lt;u&gt;garis bawah&lt;/u&gt;</span>
+                  <span className="font-mono bg-slate-950 px-1.5 py-0.5 rounded border border-slate-800">1. Angka</span>
+                  <span className="font-mono bg-slate-950 px-1.5 py-0.5 rounded border border-slate-800">• Poin</span>
                 </div>
 
                 {/* Live Preview Box */}
                 <div className="space-y-2 pt-2">
-                  <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
-                    Pratinjau Tampilan di PDF Quotation:
+                  <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+                    <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+                    Pratinjau Hasil Tampilan di Cetakan PDF Quotation:
                   </span>
-                  <div className="p-4 rounded-xl bg-amber-100/90 border-2 border-amber-300 text-slate-900 space-y-2 shadow-md">
+                  <div className="p-4 rounded-xl bg-amber-100 border-2 border-amber-300 text-slate-900 space-y-2.5 shadow-md">
                     <div className="text-xs font-black text-amber-900 uppercase tracking-wide">
                       SYARAT & KETENTUAN BERLAKU:
                     </div>
-                    <div className="text-xs text-slate-800 space-y-1 font-sans">
-                      {(profile.quotationTerms || DEFAULT_QUOTATION_TERMS)
-                        .split('\n')
-                        .filter(l => l.trim().length > 0)
-                        .map((line, idx) => (
-                          <div key={idx} className="leading-snug">
-                            {line}
-                          </div>
-                        ))}
-                    </div>
+                    <RichTextRenderer
+                      text={profile.quotationTerms || DEFAULT_QUOTATION_TERMS}
+                      className="text-xs text-slate-800 font-sans"
+                    />
                   </div>
                 </div>
               </div>

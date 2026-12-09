@@ -3,9 +3,9 @@ import { SAVZ_LOGO_BASE64 } from './logoBase64';
 import { doc, setDoc, getDoc } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 
-export const DEFAULT_QUOTATION_TERMS = `1. Quotation berlaku 14 hari dari tanggal diterbitkan.
-2. DP minimal 50% setelah quotation disetujui untuk memulai proses produksi.
-3. Mohon periksa jumlah & spesifikasi pesanan Anda sesuai dengan pembayaran.
+export const DEFAULT_QUOTATION_TERMS = `1. Quotation berlaku **14 hari** dari tanggal diterbitkan.
+2. DP minimal **50%** setelah quotation disetujui untuk memulai proses produksi.
+3. Mohon periksa _jumlah & spesifikasi_ pesanan Anda sesuai dengan invoice penawaran.
 4. Setelah pembayaran, harap konfirmasi ke admin untuk memproses pesanan. Terima kasih!`;
 
 export const DEFAULT_INVOICE_TERMS = `1. Pembayaran ditransfer sesuai nomor rekening resmi yang tertera.
